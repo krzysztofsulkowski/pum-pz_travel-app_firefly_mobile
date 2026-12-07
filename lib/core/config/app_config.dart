@@ -17,11 +17,17 @@ class AppConfig {
   final Uri apiBaseUri;
 
   bool trusts(Uri uri) {
+    final path = Uri.decodeComponent(uri.path);
+    if (path.contains('\\') ||
+        path.contains('%') ||
+        path.split('/').any((segment) => segment == '.' || segment == '..')) {
+      return false;
+    }
     return uri.scheme == apiBaseUri.scheme &&
         uri.host == apiBaseUri.host &&
         uri.port == apiBaseUri.port &&
         uri.userInfo.isEmpty &&
-        uri.normalizePath().path.startsWith(apiBaseUri.path);
+        path.startsWith(apiBaseUri.path);
   }
 
   static Uri _parse(String value, bool allowLocalHttp) {

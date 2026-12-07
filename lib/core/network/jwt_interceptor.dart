@@ -21,7 +21,7 @@ class JwtInterceptor extends Interceptor {
     options.extra.remove(_sessionRevision);
     options.followRedirects = false;
 
-    if (!config.trusts(options.uri)) {
+    if (options.path.startsWith('/') || !config.trusts(options.uri)) {
       handler.reject(
         DioException(
           requestOptions: options,
@@ -41,21 +41,21 @@ class JwtInterceptor extends Interceptor {
   }
 
   @override
-  void onError(DioException error, ErrorInterceptorHandler handler) async {
-    final revision = error.requestOptions.extra[_sessionRevision];
-    if (error.response?.statusCode == 401 && revision is int) {
+  void onError(DioException err, ErrorInterceptorHandler handler) async {
+    final revision = err.requestOptions.extra[_sessionRevision];
+    if (err.response?.statusCode == 401 && revision is int) {
       try {
         await session.invalidateIfCurrent(revision);
       } on SessionStorageException {
         handler.reject(
           DioException(
-            requestOptions: error.requestOptions,
+            requestOptions: err.requestOptions,
             error: const SessionStorageException(),
           ),
         );
         return;
       }
     }
-    handler.next(error);
+    handler.next(err);
   }
 }

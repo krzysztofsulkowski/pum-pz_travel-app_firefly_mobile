@@ -19,7 +19,10 @@ class FireflyHeader extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: showBack,
       toolbarHeight: 88,
       titleSpacing: showBack ? 0 : 28,
-      title: const Text('Firefly', style: AppTypography.brand),
+      title: const FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('Firefly', style: AppTypography.brand),
+      ),
       actions: [
         if (onProfile != null)
           Padding(
