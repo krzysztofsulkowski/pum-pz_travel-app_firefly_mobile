@@ -1,4 +1,4 @@
-import 'package:firefly_mobile/main.dart';
+import 'package:firefly_mobile/app/firefly_app.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
