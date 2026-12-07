@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'theme/app_theme.dart';
+
 class FireflyApp extends StatelessWidget {
   const FireflyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       title: 'Firefly',
       debugShowCheckedModeBanner: false,
-      home: Scaffold(body: Center(child: Text('Firefly'))),
+      theme: AppTheme.dark,
+      home: const Scaffold(body: Center(child: Text('Firefly'))),
     );
   }
 }

@@ -23,3 +23,26 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icons/
+  fonts:
+    - family: Fredoka One
+      fonts:
+        - asset: assets/fonts/FredokaOne-Regular.ttf
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree.ttf
+          weight: 300
+        - asset: assets/fonts/Figtree.ttf
+          weight: 400
+        - asset: assets/fonts/Figtree.ttf
+          weight: 600
+        - asset: assets/fonts/Figtree.ttf
+          weight: 700
+        - asset: assets/fonts/Figtree.ttf
+          weight: 800
+        - asset: assets/fonts/Figtree.ttf
+          weight: 900
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
