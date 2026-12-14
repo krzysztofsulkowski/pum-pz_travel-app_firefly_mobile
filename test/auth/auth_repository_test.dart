@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:firefly_mobile/app/dependencies.dart';
 import 'package:firefly_mobile/core/config/app_config.dart';
 import 'package:firefly_mobile/core/session/session_controller.dart';
@@ -20,6 +21,33 @@ void main() {
     );
   });
   tearDown(() => dependencies.dispose());
+
+  test(
+    'network failure shows a retry message without creating a session',
+    () async {
+      dependencies.api.dio.httpClientAdapter = AuthTestBackend((request) async {
+        throw DioException(
+          requestOptions: request,
+          type: DioExceptionType.connectionTimeout,
+        );
+      });
+      await expectLater(
+        dependencies.auth.login(
+          email: 'user@example.com',
+          password: 'password',
+        ),
+        throwsA(
+          isA<AuthFailure>().having(
+            (e) => e.message,
+            'message',
+            contains('Sprawdź połączenie'),
+          ),
+        ),
+      );
+      expect(store.tokens, isNull);
+      expect(dependencies.session.isSignedIn, isFalse);
+    },
+  );
 
   test(
     'login uses backend contract and persists tokens before signing in',

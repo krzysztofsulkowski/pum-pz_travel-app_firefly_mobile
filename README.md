@@ -48,7 +48,18 @@ Jeśli pozostaje `offline`, zamknij emulator i w Android Studio → Device Manag
 
 Pierwsze budowanie może potrwać kilka minut. Przy 16 GB RAM warto zakończyć je przed uruchomieniem emulatora i zamknąć zbędne programy. Gradle ma limit 3 GB pamięci i dwóch workerów.
 
-Aplikacja otwiera ekran logowania. Dostępne są przejścia do rejestracji i przypomnienia hasła. Formularze nie są jeszcze podłączone do API, więc nie da się z nich zalogować. Backend nie jest potrzebny do obejrzenia tych ekranów.
+Aplikacja otwiera ekran logowania. Logowanie i rejestracja są podłączone do API; do ich wykonania potrzebny jest działający backend. Ekran przypomnienia hasła pozostaje placeholderem. Google i onboarding są osobnymi zadaniami.
+
+## Logowanie i rejestracja
+
+- Logowanie wysyła `POST authentication/login` z polami `identifier` (adres e-mail) i `password`. Odpowiedź `token` / `refreshToken` trafia do istniejącego bezpiecznego magazynu przez `SessionController`, po czym router otwiera Start.
+- Rejestracja wysyła `POST authentication/register` z polami `email`, `username`, `password`. Powtórzenie hasła jest sprawdzane lokalnie. Sukces HTTP 200 bez treści pokazuje komunikat i przycisk przejścia do logowania; nie tworzy sesji.
+- Zgodnie z aktualnym `AuthService.RegisterAsync` backend ustawia `EmailConfirmed = true` i nie wysyła maila aktywacyjnego. Mobilka nie wymaga kodu/linku i nie wywołuje nieistniejącego endpointu potwierdzania. Jeśli logowanie zwróci komunikat o nieaktywowanym koncie, zostanie on pokazany użytkownikowi. Źródło: [AuthService](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/blob/main/Firefly.Api/Services/Auth/AuthService.cs).
+- Nazwa użytkownika: 3–50 znaków, litery ASCII, cyfry i `-._@+`. Hasło rejestracji: minimum 8 znaków, mała i wielka litera ASCII, cyfra i znak specjalny. Reguły odpowiadają `RegisterDto`, konfiguracji backendu i domyślnym [opcjom ASP.NET Identity](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.identity.passwordoptions). Hasło logowania sprawdzamy tylko pod kątem niepustej wartości; jego poprawność ocenia API.
+- Formularze pokazują błędy walidacji, ProblemDetails API, brak połączenia, limit prób i niedostępność serwera. Podczas wysyłania przyciski i pola są blokowane. Hasła i tokeny nie są logowane.
+- Widoki korzystają z lokalnych fontów i dekoracji nagłówka z Figmy. Pola i przyciski mają obszary dotyku co najmniej 48 px oraz przewijanie dla klawiatury i większego tekstu. Przycisk Google z makiety pominięto zgodnie z zakresem #4.
+
+Test ręczny z backendem: zarejestruj unikalny e-mail i nazwę, sprawdź komunikat sukcesu, przejdź do logowania i zaloguj się. Powinien otworzyć się Start. Sprawdź również zajętą nazwę/e-mail, niezgodne hasła, błędne logowanie i brak sieci. Automatyczne przywracanie sesji po restarcie pozostaje poza #4.
 
 W terminalu z uruchomionym `flutter run`: `r` odświeża kod, `R` restartuje aplikację, a `q` kończy uruchomienie.
 
@@ -60,7 +71,7 @@ Na uruchomionym emulatorze wykonaj:
 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_navigation_test.dart -d emulator-5554
 ```
 
-To automatyczny test, a nie tryb ręcznego przeglądania. Otwiera logowanie i rejestrację, ustawia testową sesję, przechodzi przez Start, Mapę, Społeczność, Statystyki i Profil oraz sprawdza powrót i wylogowanie. Nie wymaga backendu. Zrzut ekranu głównego zapisuje w `.review/home.png`.
+To automatyczny test, a nie tryb ręcznego przeglądania. Wypełnia rejestrację i logowanie, korzysta z testowego adaptera API, sprawdza zapis sesji, przechodzi przez Start, Mapę, Społeczność, Statystyki i Profil oraz sprawdza powrót i lokalne wylogowanie. Nie wymaga backendu. Zrzuty zapisuje w `.review/auth-login.png`, `.review/auth-register.png` i `.review/home.png`.
 
 Test używa fikcyjnych tokenów i czyści lokalną sesję przed i po uruchomieniu. Uruchamiaj go na urządzeniu przeznaczonym do testów. Do zwykłej aplikacji wrócisz przez `flutter run -d emulator-5554`.
 

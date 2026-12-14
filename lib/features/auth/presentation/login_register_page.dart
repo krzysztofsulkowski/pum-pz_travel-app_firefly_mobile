@@ -93,7 +93,8 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
       child: Scaffold(
         body: SafeArea(
           top: false,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: SingleChildScrollView(
@@ -101,7 +102,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
                   children: [
                     const _AuthBrand(),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 36),
+                      padding: const EdgeInsets.fromLTRB(36, 12, 36, 0),
                       child: Row(
                         children: [
                           _tab('REJESTRACJA', true),
@@ -140,6 +141,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
             foregroundColor: selected ? AppColors.text : AppColors.inactive,
             padding: const EdgeInsets.symmetric(vertical: 16),
             textStyle: const TextStyle(
+              fontFamily: 'Figtree',
               fontSize: 20,
               fontWeight: FontWeight.w700,
             ),
