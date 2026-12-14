@@ -1,0 +1,50 @@
+name: firefly_mobile
+description: Firefly travel journal for Android and iOS.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.1"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.12.0
+  go_router: ^18.1.5
+  dio: ^5.11.1
+  flutter_secure_storage: ^11.2.0
+  flutter_svg: ^2.5.1
+
+dev_dependencies:
+  integration_test:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
+  fonts:
+    - family: Fredoka One
+      fonts:
+        - asset: assets/fonts/FredokaOne-Regular.ttf
+    - family: Figtree
+      fonts:
+        - asset: assets/fonts/Figtree.ttf
+          weight: 300
+        - asset: assets/fonts/Figtree.ttf
+          weight: 400
+        - asset: assets/fonts/Figtree.ttf
+          weight: 600
+        - asset: assets/fonts/Figtree.ttf
+          weight: 700
+        - asset: assets/fonts/Figtree.ttf
+          weight: 800
+        - asset: assets/fonts/Figtree.ttf
+          weight: 900
+    - family: Caveat
+      fonts:
+        - asset: assets/fonts/Caveat.ttf
