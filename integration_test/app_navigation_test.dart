@@ -51,7 +51,8 @@ void main() {
       await binding.takeScreenshot('auth-login');
       await tester.tap(find.byKey(const ValueKey('register-tab')));
       await tester.pumpAndSettle();
-      expect(find.text('REJESTRACJA'), findsOneWidget);
+      expect(find.byKey(const ValueKey('auth-username')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
       await binding.takeScreenshot('auth-register');
       await tester.enterText(
         find.byKey(const ValueKey('auth-email')),
