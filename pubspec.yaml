@@ -27,6 +27,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icons/
+    - assets/auth/
   fonts:
     - family: Fredoka One
       fonts:

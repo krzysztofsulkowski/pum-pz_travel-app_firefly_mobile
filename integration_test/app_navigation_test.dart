@@ -27,11 +27,11 @@ void main() {
 
     await tester.pumpWidget(FireflyApp(dependencies: dependencies));
     await tester.pumpAndSettle();
-    expect(find.text('Logowanie'), findsOneWidget);
-    await tester.tap(find.text('Utwórz konto'));
+    expect(find.text('LOGOWANIE'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('register-tab')));
     await tester.pumpAndSettle();
-    expect(find.text('Rejestracja'), findsOneWidget);
-    await tester.tap(find.text('Wróć do logowania'));
+    expect(find.text('REJESTRACJA'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('login-tab')));
     await tester.pumpAndSettle();
 
     await session.signIn(
@@ -69,7 +69,7 @@ void main() {
     expect(find.text('Twój dziennik podróży'), findsOneWidget);
     await session.signOut();
     await tester.pumpAndSettle();
-    expect(find.text('Logowanie'), findsOneWidget);
+    expect(find.text('LOGOWANIE'), findsOneWidget);
     expect(await store.read(), isNull);
     expect(tester.takeException(), isNull);
   });

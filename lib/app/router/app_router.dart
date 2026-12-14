@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/session/session_controller.dart';
 import '../../features/auth/presentation/auth_page.dart';
+import '../../features/auth/data/auth_repository.dart';
+import '../../features/auth/presentation/login_register_page.dart';
 import '../../features/community/presentation/community_page.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/home/presentation/main_shell.dart';
@@ -11,7 +13,7 @@ import '../../features/profile/presentation/profile_page.dart';
 import '../../features/statistics/presentation/statistics_page.dart';
 import 'app_routes.dart';
 
-GoRouter createAppRouter(SessionController session) {
+GoRouter createAppRouter(SessionController session, AuthRepository auth) {
   return GoRouter(
     initialLocation: AppRoutes.login,
     refreshListenable: session,
@@ -37,17 +39,16 @@ GoRouter createAppRouter(SessionController session) {
     routes: [
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => const AuthPage(type: AuthPageType.login),
+        builder: (context, state) => LoginRegisterPage(auth: auth),
       ),
       GoRoute(
         path: AppRoutes.register,
         builder: (context, state) =>
-            const AuthPage(type: AuthPageType.register),
+            LoginRegisterPage(auth: auth, register: true),
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
-        builder: (context, state) =>
-            const AuthPage(type: AuthPageType.forgotPassword),
+        builder: (context, state) => const AuthPage(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

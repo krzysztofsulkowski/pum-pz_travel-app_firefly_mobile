@@ -15,6 +15,6 @@ void main() {
     await tester.pumpWidget(FireflyApp(dependencies: dependencies));
     await tester.pumpAndSettle();
     expect(find.text('Firefly'), findsOneWidget);
-    expect(find.text('Logowanie'), findsOneWidget);
+    expect(find.text('LOGOWANIE'), findsOneWidget);
   });
 }

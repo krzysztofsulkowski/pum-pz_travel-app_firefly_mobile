@@ -34,12 +34,12 @@ void main() {
 
   testWidgets('keeps auth routes separate from the main shell', (tester) async {
     await start(tester);
-    expect(find.text('Logowanie'), findsOneWidget);
+    expect(find.text('LOGOWANIE'), findsOneWidget);
     expect(find.byType(FireflyBottomNavigation), findsNothing);
-    await tester.tap(find.text('Utwórz konto'));
+    await tester.tap(find.byKey(const ValueKey('register-tab')));
     await tester.pumpAndSettle();
-    expect(find.text('Rejestracja'), findsOneWidget);
-    await tester.tap(find.text('Wróć do logowania'));
+    expect(find.text('REJESTRACJA'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('login-tab')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nie pamiętam hasła'));
     await tester.pumpAndSettle();
@@ -50,10 +50,10 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    final router = GoRouter.of(tester.element(find.text('Logowanie')));
+    final router = GoRouter.of(tester.element(find.text('LOGOWANIE')));
     router.go(AppRoutes.statistics);
     await tester.pumpAndSettle();
-    expect(find.text('Logowanie'), findsOneWidget);
+    expect(find.text('LOGOWANIE'), findsOneWidget);
     await dependencies.session.signIn(
       SessionTokens(accessToken: 'test', refreshToken: 'refresh'),
     );
@@ -61,7 +61,7 @@ void main() {
     expect(find.text('Twój dziennik podróży'), findsOneWidget);
     await dependencies.session.signOut();
     await tester.pumpAndSettle();
-    expect(find.text('Logowanie'), findsOneWidget);
+    expect(find.text('LOGOWANIE'), findsOneWidget);
     expect(find.byType(FireflyBottomNavigation), findsNothing);
   });
 
