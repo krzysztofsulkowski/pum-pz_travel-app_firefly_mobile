@@ -2,6 +2,7 @@ import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../core/session/session_controller.dart';
 import '../core/storage/secure_token_store.dart';
+import '../features/auth/data/auth_repository.dart';
 
 class AppDependencies {
   AppDependencies({required this.config, required this.session})
@@ -17,6 +18,10 @@ class AppDependencies {
   final AppConfig config;
   final SessionController session;
   final ApiClient api;
+  late final AuthRepository auth = AuthRepository(
+    dio: api.dio,
+    session: session,
+  );
 
   void dispose() {
     api.dispose();
