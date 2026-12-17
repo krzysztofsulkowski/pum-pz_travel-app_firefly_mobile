@@ -2,10 +2,25 @@ import 'package:dio/dio.dart';
 
 import '../../auth/data/auth_repository.dart';
 import 'trip.dart';
+import 'trip_draft.dart';
 
 class TripRepository {
   const TripRepository({required this.dio});
   final Dio dio;
+
+  Future<void> create(TripDraft draft, {CancelToken? cancelToken}) async {
+    final error = draft.validationError;
+    if (error != null) throw AuthFailure(error);
+    try {
+      await dio.post<void>(
+        'trips',
+        data: draft.toJson(),
+        cancelToken: cancelToken,
+      );
+    } on DioException catch (error) {
+      throw AuthFailure.fromDio(error);
+    }
+  }
 
   Future<TripPage> list({int page = 1, CancelToken? cancelToken}) async {
     try {
