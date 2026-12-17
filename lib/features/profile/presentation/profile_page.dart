@@ -338,7 +338,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(
                             42,
-                            163 + MediaQuery.viewPaddingOf(context).top,
+                            59,
                             40,
                             _editing ? 38 : 88,
                           ),
