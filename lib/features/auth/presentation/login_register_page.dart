@@ -1,13 +1,12 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
-import '../../../app/theme/app_typography.dart';
 import '../data/auth_repository.dart';
 import 'auth_validation.dart';
+import 'auth_widgets.dart';
 
 class LoginRegisterPage extends StatefulWidget {
   const LoginRegisterPage({
@@ -100,7 +99,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
               child: SingleChildScrollView(
                 child: Column(
                   children: [
-                    const _AuthBrand(),
+                    const AuthBrand(),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(36, 12, 36, 0),
                       child: Row(
@@ -162,7 +161,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(height: widget.register ? 24 : 96),
-            _AuthField(
+            AuthField(
               fieldKey: 'auth-email',
               label: 'adres e-mail',
               controller: _email,
@@ -172,7 +171,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
               autofillHints: const [AutofillHints.email],
             ),
             if (widget.register)
-              _AuthField(
+              AuthField(
                 fieldKey: 'auth-username',
                 label: 'nazwa użytkownika',
                 controller: _username,
@@ -180,7 +179,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
                 validator: AuthValidation.username,
                 autofillHints: const [AutofillHints.newUsername],
               ),
-            _AuthField(
+            AuthField(
               fieldKey: 'auth-password',
               label: 'hasło',
               controller: _password,
@@ -205,7 +204,7 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
                   : null,
             ),
             if (widget.register)
-              _AuthField(
+              AuthField(
                 fieldKey: 'auth-confirmation',
                 label: 'powtórz hasło',
                 controller: _confirmation,
@@ -293,148 +292,6 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
           FilledButton(
             onPressed: () => context.go(AppRoutes.login),
             child: const Text('Przejdź do logowania'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AuthBrand extends StatelessWidget {
-  const _AuthBrand();
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.topCenter,
-      children: [
-        ExcludeSemantics(
-          child: SizedBox(
-            height: 167,
-            width: double.infinity,
-            child: SvgPicture.asset(
-              'assets/auth/header_decoration.svg',
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.only(
-            top: 76 + (MediaQuery.paddingOf(context).top - 24).clamp(0, 40),
-          ),
-          child: Column(
-            children: [
-              const Text('Firefly', style: AppTypography.brand),
-              Text(
-                'dziennik podróży',
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(fontSize: 20, color: AppColors.accent),
-              ),
-              const SizedBox(height: 22),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AuthField extends StatefulWidget {
-  const _AuthField({
-    required this.fieldKey,
-    required this.label,
-    required this.controller,
-    required this.enabled,
-    required this.validator,
-    this.password = false,
-    this.last = false,
-    this.keyboardType,
-    this.autofillHints,
-    this.onSubmitted,
-    this.onChanged,
-  });
-
-  final String fieldKey;
-  final String label;
-  final TextEditingController controller;
-  final bool enabled;
-  final FormFieldValidator<String> validator;
-  final bool password;
-  final bool last;
-  final TextInputType? keyboardType;
-  final Iterable<String>? autofillHints;
-  final Future<void> Function()? onSubmitted;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  State<_AuthField> createState() => _AuthFieldState();
-}
-
-class _AuthFieldState extends State<_AuthField> {
-  bool _visible = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(widget.label),
-          const SizedBox(height: 8),
-          TextFormField(
-            key: ValueKey(widget.fieldKey),
-            controller: widget.controller,
-            enabled: widget.enabled,
-            validator: widget.validator,
-            obscureText: widget.password && !_visible,
-            enableSuggestions: !widget.password,
-            autocorrect: false,
-            keyboardType: widget.keyboardType,
-            textInputAction: widget.last
-                ? TextInputAction.done
-                : TextInputAction.next,
-            autofillHints: widget.autofillHints,
-            onFieldSubmitted: (_) {
-              if (widget.last) widget.onSubmitted?.call();
-            },
-            onChanged: widget.onChanged,
-            style: const TextStyle(color: AppColors.text, fontSize: 16),
-            decoration: InputDecoration(
-              semanticCounterText: widget.label,
-              hintText: widget.label,
-              hintStyle: const TextStyle(color: Colors.transparent),
-              fillColor: const Color(0xFF3F3F3F),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              errorMaxLines: 5,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(11),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(11),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(11),
-                borderSide: const BorderSide(color: AppColors.accent),
-              ),
-              suffixIcon: widget.password
-                  ? IconButton(
-                      tooltip: _visible ? 'Ukryj hasło' : 'Pokaż hasło',
-                      onPressed: widget.enabled
-                          ? () => setState(() => _visible = !_visible)
-                          : null,
-                      icon: Icon(
-                        _visible ? Icons.visibility_off : Icons.visibility,
-                        size: 20,
-                      ),
-                    )
-                  : null,
-            ),
           ),
         ],
       ),

@@ -2,7 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/session/session_controller.dart';
-import '../../features/auth/presentation/auth_page.dart';
+import '../../features/auth/presentation/password_reset_page.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/login_register_page.dart';
 import '../../features/community/presentation/community_page.dart';
@@ -16,20 +16,31 @@ import '../../features/onboarding/presentation/splash_page.dart';
 import 'app_routes.dart';
 
 GoRouter createAppRouter(SessionController session, AuthRepository auth) {
+  Uri? pendingPasswordReset;
   return GoRouter(
     initialLocation: AppRoutes.splash,
     refreshListenable: session,
     redirect: (context, state) {
       if (state.error != null) return null;
       if (!session.isInitialized || session.restorationError != null) {
+        if (state.uri.path == AppRoutes.resetPassword) {
+          pendingPasswordReset = state.uri;
+        }
         return state.uri.path == AppRoutes.splash ? null : AppRoutes.splash;
       }
       if (state.uri.path == AppRoutes.splash) {
+        final pending = pendingPasswordReset;
+        pendingPasswordReset = null;
+        if (pending != null) return pending.toString();
         return session.isSignedIn ? AppRoutes.home : AppRoutes.onboarding;
       }
       final isAuthRoute = AppRoutes.authentication.contains(state.uri.path);
       if (!session.isSignedIn && !isAuthRoute) return AppRoutes.onboarding;
-      if (session.isSignedIn && isAuthRoute) return AppRoutes.home;
+      if (session.isSignedIn &&
+          isAuthRoute &&
+          state.uri.path != AppRoutes.resetPassword) {
+        return AppRoutes.home;
+      }
       return null;
     },
     errorBuilder: (context, state) => Scaffold(
@@ -67,7 +78,17 @@ GoRouter createAppRouter(SessionController session, AuthRepository auth) {
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
-        builder: (context, state) => const AuthPage(),
+        builder: (context, state) => PasswordResetPage(auth: auth),
+      ),
+      GoRoute(
+        path: AppRoutes.resetPassword,
+        builder: (context, state) => PasswordResetPage(
+          key: ValueKey(state.uri),
+          auth: auth,
+          reset: true,
+          initialEmail: state.uri.queryParameters['email'] ?? '',
+          initialToken: state.uri.queryParameters['token'] ?? '',
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
