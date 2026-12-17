@@ -28,6 +28,8 @@ flutter:
   assets:
     - assets/icons/
     - assets/auth/
+    - assets/onboarding/
+    - assets/onboarding/map/
   fonts:
     - family: Fredoka One
       fonts:

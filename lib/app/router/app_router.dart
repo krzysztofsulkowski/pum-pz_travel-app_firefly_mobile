@@ -11,16 +11,24 @@ import '../../features/home/presentation/main_shell.dart';
 import '../../features/map/presentation/map_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/statistics/presentation/statistics_page.dart';
+import '../../features/onboarding/presentation/onboarding_page.dart';
+import '../../features/onboarding/presentation/splash_page.dart';
 import 'app_routes.dart';
 
 GoRouter createAppRouter(SessionController session, AuthRepository auth) {
   return GoRouter(
-    initialLocation: AppRoutes.login,
+    initialLocation: AppRoutes.splash,
     refreshListenable: session,
     redirect: (context, state) {
       if (state.error != null) return null;
+      if (!session.isInitialized || session.restorationError != null) {
+        return state.uri.path == AppRoutes.splash ? null : AppRoutes.splash;
+      }
+      if (state.uri.path == AppRoutes.splash) {
+        return session.isSignedIn ? AppRoutes.home : AppRoutes.onboarding;
+      }
       final isAuthRoute = AppRoutes.authentication.contains(state.uri.path);
-      if (!session.isSignedIn && !isAuthRoute) return AppRoutes.login;
+      if (!session.isSignedIn && !isAuthRoute) return AppRoutes.onboarding;
       if (session.isSignedIn && isAuthRoute) return AppRoutes.home;
       return null;
     },
@@ -29,7 +37,7 @@ GoRouter createAppRouter(SessionController session, AuthRepository auth) {
         child: Center(
           child: TextButton(
             onPressed: () => context.go(
-              session.isSignedIn ? AppRoutes.home : AppRoutes.login,
+              session.isSignedIn ? AppRoutes.home : AppRoutes.onboarding,
             ),
             child: const Text('Nie znaleziono ekranu. Wróć do aplikacji'),
           ),
@@ -37,6 +45,17 @@ GoRouter createAppRouter(SessionController session, AuthRepository auth) {
       ),
     ),
     routes: [
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => ListenableBuilder(
+          listenable: session,
+          builder: (context, child) => SplashPage(session: session),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.onboarding,
+        builder: (context, state) => const OnboardingPage(),
+      ),
       GoRoute(
         path: AppRoutes.login,
         builder: (context, state) => LoginRegisterPage(auth: auth),

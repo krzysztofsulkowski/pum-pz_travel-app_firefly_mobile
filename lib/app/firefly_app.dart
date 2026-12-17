@@ -15,6 +15,12 @@ class FireflyApp extends StatefulWidget {
 }
 
 class _FireflyAppState extends State<FireflyApp> {
+  @override
+  void initState() {
+    super.initState();
+    widget.dependencies.session.restore();
+  }
+
   late final GoRouter _router = createAppRouter(
     widget.dependencies.session,
     widget.dependencies.auth,
