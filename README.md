@@ -63,7 +63,7 @@ Test ręczny z backendem: zarejestruj unikalny e-mail i nazwę, sprawdź komunik
 
 ## Profil i ustawienia (#7)
 
-Profil jest dostępny z ikony użytkownika w nagłówku. Pokazuje awatar, nazwę i e-mail oraz pozwala zmienić nazwę, zdjęcie, hasło i widoczność profilu. Korzysta ze wspólnych pól, motywu i nagłówka. Nie zawiera formularza kontaktowego ani liczników podróży, których nie zwraca endpoint profilu.
+Profil jest dostępny z ikony użytkownika w nagłówku. Pokazuje awatar, nazwę i e-mail oraz pozwala zmienić nazwę, zdjęcie, hasło i widoczność profilu. Korzysta ze wspólnych pól, motywu i nagłówka. Układ karty, edycji i potwierdzenia wylogowania odpowiada makietom studenckim (393 × 852). Liczniki pokazują „—”, ponieważ endpoint profilu nie zwraca statystyk; nie są to zera ani dane przykładowe. Formularz kontaktowy pozostaje poza zakresem #7.
 
 **Wymagana wersja backendu:** kontrakt zweryfikowano 2026-12-17 na branchu `atrybel` (lokalny HEAD `6209ab2`, zgodny z odczytem endpointów na GitHub). Backendowy `main` nie ma jeszcze widoczności ani zmiany hasła i nie zwraca `isPublic`/`hasPassword`. Do pełnego działania #7 uruchom wersję z tym kontraktem. Mobilka nie odgaduje brakujących ustawień prywatności; niepełna odpowiedź API pokazuje błąd z możliwością ponowienia.
 
@@ -79,12 +79,11 @@ Profil jest dostępny z ikony użytkownika w nagłówku. Pokazuje awatar, nazwę
 
 - Nazwa korzysta z istniejącej walidacji aplikacji: 3–50 znaków i znaki dopuszczane przy rejestracji. Hasło musi spełniać istniejące reguły Identity; dla kont z hasłem wymagane jest aktualne hasło, a nowe musi być inne. Powtórzenie hasła sprawdzamy lokalnie i nie wysyłamy go do API.
 - Jedyną nową bezpośrednią zależnością jest oficjalny [image_picker](https://pub.dev/packages/image_picker), potrzebny do wyboru zdjęcia z systemowej galerii. Brak funkcji aparatu i uprawnień do nagrywania. iOS ma opis dostępu do biblioteki zdjęć. Wybór można anulować. Utracony przy odtworzeniu procesu Androida wynik wyboru jest odzyskiwany po otwarciu profilu, ale nigdy automatycznie wysyłany.
-- Zdjęcie: JPG/JPEG, PNG lub WebP, maksymalnie 5 MB; sprawdzane są rozmiar, rozszerzenie i sygnatura. Awatar jest wysyłany dopiero po „ZAPISZ PROFIL”. Limit odczytu pliku obowiązuje przed wczytaniem bajtów. Publiczny URL zdjęcia (np. Supabase Storage) jest wyświetlany bez JWT. Niepoprawny URL i błąd pobrania pokazują ikonę zastępczą. Multipart jest klonowany przy jednorazowym ponowieniu po refreshu tokena.
+- Zdjęcie: JPG/JPEG, PNG lub WebP, maksymalnie 5 MB; sprawdzane są rozmiar, rozszerzenie i sygnatura. Awatar jest wysyłany dopiero po „ZAPISZ”. Limit odczytu pliku obowiązuje przed wczytaniem bajtów. Publiczny URL zdjęcia (np. Supabase Storage) jest wyświetlany bez JWT. Niepoprawny URL i błąd pobrania pokazują ikonę zastępczą. Multipart jest klonowany przy jednorazowym ponowieniu po refreshu tokena.
 - Przełącznik widoczności i dane profilu zmieniają się dopiero po potwierdzeniu przez API. Błędy i niedostępność serwera są widoczne na ekranie. Podczas operacji blokowane są pola, inne operacje i wyjście z formularza.
 - „WYLOGUJ SIĘ” otwiera potwierdzenie. Po próbie unieważnienia bieżącego refresh tokena aplikacja czyści lokalną sesję i otwiera logowanie. Przy braku sieci logowanie pokazuje ostrzeżenie o niepotwierdzonym unieważnieniu na serwerze; przy błędzie magazynu osobno ostrzega o pozostałym zapisie sesji. Zakończony refresh nie przywraca wyczyszczonej lokalnej sesji.
 - Zmiana hasła w tym API unieważnia refresh tokeny. Po sukcesie mobilka usuwa lokalną sesję, otwiera logowanie i pokazuje potwierdzenie zmiany. Błąd usuwania zapisu sesji nie jest przedstawiany jako błąd samej zmiany hasła.
 
-Układ oparto na wcześniejszym odczycie makiet `161:11568`, `161:11818`, `161:11929` i istniejących komponentach. Pełne porównanie z aktualną Figmą jest zablokowane limitem MCP i brakiem sesji przeglądarkowej. iOS wymaga osobnego sprawdzenia na macOS.
 
 Test ręczny na Samsungu (USB i backend z powyższym kontraktem):
 
@@ -95,6 +94,8 @@ Test ręczny na Samsungu (USB i backend z powyższym kontraktem):
 5. „WYLOGUJ SIĘ”: anuluj, a potem potwierdź. Po wylogowaniu i użyciu Wstecz nie powinno być dostępu do profilu. Sprawdź również wylogowanie bez sieci i ostrzeżenie na ekranie logowania.
 
 Testy automatyczne korzystają z adaptera API i testowego wyboru zdjęć; nie wymagają emulatora. Prawdziwy wybór zdjęcia, zapis do storage i komunikację z uruchomionym API należy sprawdzić na telefonie.
+
+Makiety zweryfikowane 2026-12-17: [profil](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-3853), [edycja](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-4137), [wylogowanie](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-3913). Edycja ma wspólne „ZAPISZ” i „ANULUJ”; puste pola hasła pozostawiają hasło bez zmian. Najpierw zapisujemy profil, następnie ewentualnie zmieniamy hasło. Błąd drugiej operacji pozostawia formularz i informację o zapisaniu profilu. Pole aktualnego hasła jest wymagane kontraktem API dla kont z hasłem, choć nie występuje w makiecie. E-mail zachowano zgodnie z wymaganiami #7. Wykorzystano istniejącą dekorację SVG nagłówka, pola i motyw; bez nowych zależności.
 
 ## Odzyskiwanie i reset hasła (#5)
 

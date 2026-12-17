@@ -110,7 +110,7 @@ void main() {
       isTrue,
     );
     expect(find.textContaining('SKONTAKTUJ'), findsNothing);
-    expect(find.textContaining('odbytych podróży'), findsNothing);
+    expect(find.text('—'), findsNWidgets(2));
   });
   testWidgets('load error allows retry and logout', (tester) async {
     deps.api.dio.httpClientAdapter = AuthTestBackend(
@@ -193,12 +193,10 @@ void main() {
       tester.widget<TextFormField>(key('profile-name-input')).enabled,
       isFalse,
     );
+    expect(key('profile-visibility'), findsNothing);
+    expect(key('profile-logout'), findsNothing);
     expect(
-      tester.widget<SwitchListTile>(key('profile-visibility')).onChanged,
-      isNull,
-    );
-    expect(
-      tester.widget<OutlinedButton>(key('profile-logout')).onPressed,
+      tester.widget<TextButton>(key('profile-edit-cancel')).onPressed,
       isNull,
     );
     response.complete(AuthTestBackend.json(updatedProfileJson));
@@ -209,14 +207,14 @@ void main() {
     'password validation rejects weak or mismatched passwords without sending',
     (tester) async {
       await start(tester);
-      await tap(tester, key('profile-change-password'));
+      await tap(tester, key('profile-edit'));
       await fillPasswords(
         tester,
         current: '',
         password: 'weak',
         confirmation: 'other',
       );
-      await tap(tester, key('profile-password-save'));
+      await tap(tester, key('profile-save'));
       expect(find.text('Podaj hasło.'), findsOneWidget);
       expect(find.textContaining('Hasło: minimum 8 znaków'), findsOneWidget);
       expect(find.text('Hasła muszą być identyczne.'), findsOneWidget);
@@ -227,9 +225,9 @@ void main() {
     'password change clears the session and redirects to login with confirmation',
     (tester) async {
       await start(tester, fullApp: true);
-      await tap(tester, key('profile-change-password'));
+      await tap(tester, key('profile-edit'));
       await fillPasswords(tester);
-      await tap(tester, key('profile-password-save'));
+      await tap(tester, key('profile-save'));
       expect(find.text('LOGOWANIE'), findsOneWidget);
       expect(
         find.text('Hasło zostało zmienione. Zaloguj się ponownie.'),
@@ -243,10 +241,10 @@ void main() {
     (tester) async {
       hasPassword = false;
       await start(tester);
-      await tap(tester, key('profile-change-password'));
+      await tap(tester, key('profile-edit'));
       expect(key('profile-current-password'), findsNothing);
       await fillPasswords(tester);
-      await tap(tester, key('profile-password-save'));
+      await tap(tester, key('profile-save'));
       expect(backend.requests.last.data, {'newPassword': 'NewPassword1!'});
       expect(store.tokens, isNull);
     },
@@ -284,6 +282,53 @@ void main() {
     expect(find.textContaining('na serwerze'), findsOneWidget);
     expect(store.tokens, isNull);
   });
+  testWidgets(
+    'cancel and system back discard unsaved profile and password edits',
+    (tester) async {
+      await start(tester);
+      await tap(tester, key('profile-edit'));
+      await tester.enterText(key('profile-name-input'), 'draft_name');
+      await fillPasswords(tester);
+      await tap(tester, key('profile-edit-cancel'));
+      expect(find.text('traveler'), findsOneWidget);
+      expect(backend.requests, hasLength(1));
+      await tap(tester, key('profile-edit'));
+      expect(
+        tester
+            .widget<TextFormField>(key('profile-new-password'))
+            .controller!
+            .text,
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(key('profile-edit'), findsOneWidget);
+      expect(backend.requests, hasLength(1));
+    },
+  );
+  testWidgets('password failure preserves editing after profile was saved', (
+    tester,
+  ) async {
+    await start(tester);
+    deps.api.dio.httpClientAdapter = AuthTestBackend(
+      (request) async => request.uri.path.endsWith('/change-password')
+          ? AuthTestBackend.json(
+              '{"detail":"Incorrect current password."}',
+              400,
+            )
+          : AuthTestBackend.json(updatedProfileJson),
+    );
+    await tap(tester, key('profile-edit'));
+    await tester.enterText(key('profile-name-input'), 'new_name');
+    await fillPasswords(tester);
+    await tap(tester, key('profile-save'));
+    expect(key('profile-name-input'), findsOneWidget);
+    expect(find.text('Profil został zapisany.'), findsOneWidget);
+    expect(key('profile-error'), findsOneWidget);
+    expect(deps.session.isSignedIn, isTrue);
+    await tap(tester, key('profile-edit-cancel'));
+    expect(find.text('new_name'), findsOneWidget);
+  });
   testWidgets('profile forms fit small screens, keyboard and double text', (
     tester,
   ) async {
@@ -299,10 +344,8 @@ void main() {
     await tap(tester, key('profile-edit'));
     await tester.ensureVisible(key('profile-save'));
     expect(key('profile-save').hitTestable(), findsOneWidget);
-    await tap(tester, key('profile-change-password'));
     await fillPasswords(tester);
-    await tester.ensureVisible(key('profile-password-save'));
-    expect(key('profile-password-save').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(key('profile-save'));
+    expect(key('profile-save').hitTestable(), findsOneWidget);
   });
 }
