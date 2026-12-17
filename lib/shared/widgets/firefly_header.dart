@@ -9,21 +9,27 @@ class FireflyHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onProfile,
     this.showBack = false,
     this.alignBrandRight = false,
+    this.transparent = false,
+    this.onBack,
     super.key,
   });
 
   final VoidCallback? onProfile;
   final bool showBack;
   final bool alignBrandRight;
+  final bool transparent;
+  final VoidCallback? onBack;
 
   @override
-  Size get preferredSize => const Size.fromHeight(88);
+  Size get preferredSize => Size.fromHeight(transparent ? 104 : 88);
 
   @override
   Widget build(BuildContext context) {
     return AppBar(
+      backgroundColor: transparent ? Colors.transparent : null,
+      leading: onBack == null ? null : BackButton(onPressed: onBack),
       automaticallyImplyLeading: showBack,
-      toolbarHeight: 88,
+      toolbarHeight: transparent ? 104 : 88,
       titleSpacing: showBack ? 0 : 28,
       title: Padding(
         padding: EdgeInsets.only(right: alignBrandRight ? 28 : 0),

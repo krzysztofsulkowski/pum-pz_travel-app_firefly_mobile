@@ -57,6 +57,7 @@ class AuthField extends StatefulWidget {
     this.autofillHints,
     this.onSubmitted,
     this.onChanged,
+    this.outlined = false,
   });
 
   final String fieldKey;
@@ -70,6 +71,7 @@ class AuthField extends StatefulWidget {
   final Iterable<String>? autofillHints;
   final Future<void> Function()? onSubmitted;
   final ValueChanged<String>? onChanged;
+  final bool outlined;
 
   @override
   State<AuthField> createState() => AuthFieldState();
@@ -85,7 +87,10 @@ class AuthFieldState extends State<AuthField> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.label),
+          Text(
+            widget.label,
+            style: widget.outlined ? const TextStyle(height: 1.2) : null,
+          ),
           const SizedBox(height: 8),
           TextFormField(
             key: ValueKey(widget.fieldKey),
@@ -104,15 +109,25 @@ class AuthFieldState extends State<AuthField> {
               if (widget.last) widget.onSubmitted?.call();
             },
             onChanged: widget.onChanged,
-            style: const TextStyle(color: AppColors.text, fontSize: 16),
+            style: TextStyle(
+              color: AppColors.text,
+              fontSize: 16,
+              height: widget.outlined ? 1.2 : null,
+            ),
             decoration: InputDecoration(
+              isDense: widget.outlined,
+              suffixIconConstraints: widget.outlined
+                  ? const BoxConstraints(minWidth: 36, minHeight: 36)
+                  : null,
               semanticCounterText: widget.label,
               hintText: widget.label,
               hintStyle: const TextStyle(color: Colors.transparent),
-              fillColor: const Color(0xFF3F3F3F),
-              contentPadding: const EdgeInsets.symmetric(
+              fillColor: widget.outlined
+                  ? const Color(0xFF202020)
+                  : const Color(0xFF3F3F3F),
+              contentPadding: EdgeInsets.symmetric(
                 horizontal: 12,
-                vertical: 12,
+                vertical: widget.outlined ? 8 : 12,
               ),
               errorMaxLines: 5,
               border: OutlineInputBorder(
@@ -121,7 +136,9 @@ class AuthFieldState extends State<AuthField> {
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(11),
-                borderSide: BorderSide.none,
+                borderSide: widget.outlined
+                    ? const BorderSide(color: Color(0xFF4A4A4A), width: 1.5)
+                    : BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(11),
@@ -130,6 +147,9 @@ class AuthFieldState extends State<AuthField> {
               suffixIcon: widget.password
                   ? IconButton(
                       tooltip: _visible ? 'Ukryj hasło' : 'Pokaż hasło',
+                      constraints: widget.outlined
+                          ? const BoxConstraints.tightFor(width: 36, height: 36)
+                          : null,
                       onPressed: widget.enabled
                           ? () => setState(() => _visible = !_visible)
                           : null,
