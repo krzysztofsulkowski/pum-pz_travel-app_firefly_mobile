@@ -10,12 +10,23 @@ import '../../features/home/presentation/home_page.dart';
 import '../../features/home/presentation/main_shell.dart';
 import '../../features/map/presentation/map_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
+import '../../features/profile/data/profile_repository.dart';
+import '../../features/profile/data/profile_image_picker.dart';
 import '../../features/statistics/presentation/statistics_page.dart';
 import '../../features/onboarding/presentation/onboarding_page.dart';
 import '../../features/onboarding/presentation/splash_page.dart';
 import 'app_routes.dart';
 
-GoRouter createAppRouter(SessionController session, AuthRepository auth) {
+GoRouter createAppRouter(
+  SessionController session,
+  AuthRepository auth, {
+  ProfileRepository? profile,
+  ProfileImagePicker? imagePicker,
+}) {
+  final profiles =
+      profile ?? ProfileRepository(dio: auth.dio, session: session);
+  String signedOutRoute() =>
+      session.redirectToLogin ? AppRoutes.login : AppRoutes.onboarding;
   Uri? pendingPasswordReset;
   return GoRouter(
     initialLocation: AppRoutes.splash,
@@ -32,10 +43,10 @@ GoRouter createAppRouter(SessionController session, AuthRepository auth) {
         final pending = pendingPasswordReset;
         pendingPasswordReset = null;
         if (pending != null) return pending.toString();
-        return session.isSignedIn ? AppRoutes.home : AppRoutes.onboarding;
+        return session.isSignedIn ? AppRoutes.home : signedOutRoute();
       }
       final isAuthRoute = AppRoutes.authentication.contains(state.uri.path);
-      if (!session.isSignedIn && !isAuthRoute) return AppRoutes.onboarding;
+      if (!session.isSignedIn && !isAuthRoute) return signedOutRoute();
       if (session.isSignedIn &&
           isAuthRoute &&
           state.uri.path != AppRoutes.resetPassword) {
@@ -69,7 +80,11 @@ GoRouter createAppRouter(SessionController session, AuthRepository auth) {
       ),
       GoRoute(
         path: AppRoutes.login,
-        builder: (context, state) => LoginRegisterPage(auth: auth),
+        builder: (context, state) => ListenableBuilder(
+          listenable: session,
+          builder: (context, child) =>
+              LoginRegisterPage(auth: auth, notice: session.signOutNotice),
+        ),
       ),
       GoRoute(
         path: AppRoutes.register,
@@ -130,7 +145,11 @@ GoRouter createAppRouter(SessionController session, AuthRepository auth) {
       ),
       GoRoute(
         path: AppRoutes.profile,
-        builder: (context, state) => const ProfilePage(),
+        builder: (context, state) => ProfilePage(
+          repository: profiles,
+          auth: auth,
+          imagePicker: imagePicker,
+        ),
       ),
     ],
   );

@@ -12,11 +12,13 @@ class LoginRegisterPage extends StatefulWidget {
   const LoginRegisterPage({
     required this.auth,
     this.register = false,
+    this.notice,
     super.key,
   });
 
   final AuthRepository auth;
   final bool register;
+  final String? notice;
 
   @override
   State<LoginRegisterPage> createState() => _LoginRegisterPageState();
@@ -100,6 +102,18 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
                 child: Column(
                   children: [
                     const AuthBrand(),
+                    if (widget.notice != null)
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            widget.notice!,
+                            key: const ValueKey('session-notice'),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(36, 12, 36, 0),
                       child: Row(

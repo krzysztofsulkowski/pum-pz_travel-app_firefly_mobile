@@ -5,10 +5,16 @@ import '../../app/theme/app_typography.dart';
 import 'firefly_icon.dart';
 
 class FireflyHeader extends StatelessWidget implements PreferredSizeWidget {
-  const FireflyHeader({this.onProfile, this.showBack = false, super.key});
+  const FireflyHeader({
+    this.onProfile,
+    this.showBack = false,
+    this.alignBrandRight = false,
+    super.key,
+  });
 
   final VoidCallback? onProfile;
   final bool showBack;
+  final bool alignBrandRight;
 
   @override
   Size get preferredSize => const Size.fromHeight(88);
@@ -19,9 +25,17 @@ class FireflyHeader extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading: showBack,
       toolbarHeight: 88,
       titleSpacing: showBack ? 0 : 28,
-      title: const FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text('Firefly', style: AppTypography.brand),
+      title: Padding(
+        padding: EdgeInsets.only(right: alignBrandRight ? 28 : 0),
+        child: Align(
+          alignment: alignBrandRight
+              ? Alignment.centerRight
+              : Alignment.centerLeft,
+          child: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('Firefly', style: AppTypography.brand),
+          ),
+        ),
       ),
       actions: [
         if (onProfile != null)
