@@ -10,6 +10,92 @@ class SessionController extends ChangeNotifier {
   SessionTokens? _tokens;
   int _revision = 0;
   Future<void>? _pending;
+  Future<void>? _restoring;
+  Future<bool>? _refreshing;
+  bool _initialized = false;
+  bool _disposed = false;
+  String? restorationError;
+  Future<SessionTokens> Function(String refreshToken)? refreshTokens;
+
+  bool get isInitialized => _initialized;
+
+  Future<void> restore() => _restoring ??= _restore();
+
+  Future<void> _restore() async {
+    if (_initialized) return;
+    final revision = _revision;
+    try {
+      final saved = await tokenStore.read();
+      if (saved != null && !_disposed && revision == _revision) {
+        if (saved.isAccessTokenValid(DateTime.now())) {
+          await _acceptIfCurrent(saved, revision);
+        } else {
+          await _refresh(saved.refreshToken, revision);
+        }
+      }
+    } catch (_) {
+      restorationError =
+          'Nie udało się przywrócić sesji. Spróbuj ponownie lub przejdź dalej.';
+    } finally {
+      if (!_disposed && revision == _revision) {
+        _initialized = true;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> retryRestore() {
+    _restoring = null;
+    _initialized = false;
+    restorationError = null;
+    notifyListeners();
+    return restore();
+  }
+
+  void continueWithoutSession() {
+    restorationError = null;
+    notifyListeners();
+  }
+
+  Future<bool> refreshIfCurrent(int revision) {
+    if (revision != _revision || _tokens == null) {
+      return Future.value(isSignedIn);
+    }
+    final pending = _refreshing;
+    if (pending != null) return pending;
+    final next = _refresh(_tokens!.refreshToken, revision);
+    _refreshing = next;
+    return next.whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool> _refresh(String refreshToken, int revision) async {
+    final refresh = refreshTokens;
+    if (refresh == null) {
+      await invalidateIfCurrent(revision);
+      return false;
+    }
+    try {
+      final tokens = await refresh(refreshToken);
+      if (!tokens.isAccessTokenValid(DateTime.now())) {
+        throw const SessionRejectedException();
+      }
+      await _acceptIfCurrent(tokens, revision);
+      return isSignedIn;
+    } on SessionRejectedException {
+      await invalidateIfCurrent(revision);
+      return false;
+    }
+  }
+
+  Future<void> _acceptIfCurrent(SessionTokens tokens, int revision) =>
+      _serialize(() async {
+        if (_disposed || revision != _revision) return;
+        await tokenStore.write(tokens);
+        _tokens = tokens;
+        _initialized = true;
+        _revision++;
+        notifyListeners();
+      });
 
   bool get isSignedIn => _tokens != null;
   String? get accessToken => _tokens?.accessToken;
@@ -19,6 +105,7 @@ class SessionController extends ChangeNotifier {
     return _serialize(() async {
       await tokenStore.write(tokens);
       _tokens = tokens;
+      _initialized = true;
       _revision++;
       notifyListeners();
     });
@@ -34,6 +121,8 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _clear() async {
     _tokens = null;
+    _initialized = true;
+    restorationError = null;
     _revision++;
     notifyListeners();
     await tokenStore.clear();
@@ -47,4 +136,14 @@ class SessionController extends ChangeNotifier {
     );
     return next;
   }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+class SessionRejectedException implements Exception {
+  const SessionRejectedException();
 }

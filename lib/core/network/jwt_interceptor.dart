@@ -5,13 +5,19 @@ import '../session/session_controller.dart';
 import '../storage/token_store.dart';
 
 class JwtInterceptor extends Interceptor {
-  JwtInterceptor({required this.config, required this.session});
+  JwtInterceptor({
+    required this.config,
+    required this.session,
+    required this.dio,
+  });
 
   final AppConfig config;
   final SessionController session;
+  final Dio dio;
 
   static const requiresAuth = 'requiresAuth';
   static const _sessionRevision = 'fireflySessionRevision';
+  static const _retried = 'fireflySessionRetried';
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -45,6 +51,21 @@ class JwtInterceptor extends Interceptor {
     final revision = err.requestOptions.extra[_sessionRevision];
     if (err.response?.statusCode == 401 && revision is int) {
       try {
+        if (revision != session.revision) {
+          handler.next(err);
+          return;
+        }
+        if (err.requestOptions.extra[_retried] != true &&
+            await session.refreshIfCurrent(revision) &&
+            session.isSignedIn) {
+          err.requestOptions.extra[_retried] = true;
+          try {
+            handler.resolve(await dio.fetch<dynamic>(err.requestOptions));
+          } on DioException catch (retryError) {
+            handler.reject(retryError);
+          }
+          return;
+        }
         await session.invalidateIfCurrent(revision);
       } on SessionStorageException {
         handler.reject(
@@ -53,6 +74,9 @@ class JwtInterceptor extends Interceptor {
             error: const SessionStorageException(),
           ),
         );
+        return;
+      } catch (_) {
+        handler.next(err);
         return;
       }
     }
