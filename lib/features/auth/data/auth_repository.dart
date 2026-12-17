@@ -44,6 +44,28 @@ class AuthRepository {
     });
   }
 
+  Future<void> forgotPassword({required String email}) async {
+    await _post('forgot-password', {'email': email.trim()});
+  }
+
+  Future<PasswordResetResult> resetPassword({
+    required String email,
+    required String token,
+    required String newPassword,
+  }) async {
+    await _post('reset-password', {
+      'email': email.trim(),
+      'token': token,
+      'newPassword': newPassword,
+    });
+    try {
+      await session.signOut();
+      return PasswordResetResult.success;
+    } on SessionStorageException {
+      return PasswordResetResult.sessionStorageUnavailable;
+    }
+  }
+
   Future<Response<dynamic>> _post(
     String action,
     Map<String, String> data,
@@ -59,6 +81,8 @@ class AuthRepository {
     }
   }
 }
+
+enum PasswordResetResult { success, sessionStorageUnavailable }
 
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
