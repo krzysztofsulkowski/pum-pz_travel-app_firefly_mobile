@@ -48,6 +48,24 @@ class AuthRepository {
     await _post('forgot-password', {'email': email.trim()});
   }
 
+  Future<void> logout() async {
+    final token = session.refreshToken;
+    String? notice;
+    try {
+      if (token != null) await _post('logout', {'refreshToken': token});
+    } on AuthFailure {
+      notice = 'Wylogowano z urządzenia. Nie udało się potwierdzić unieważnienia sesji na serwerze.';
+    } finally {
+      try {
+        await session.signOut(redirectToLogin: true, notice: notice);
+      } on SessionStorageException {
+        session.setSignOutNotice(
+          '${notice ?? 'Wylogowano z urządzenia.'} Nie udało się usunąć zapisu starej sesji.',
+        );
+      }
+    }
+  }
+
   Future<PasswordResetResult> resetPassword({
     required String email,
     required String token,

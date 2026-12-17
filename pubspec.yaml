@@ -15,6 +15,7 @@ dependencies:
   dio: ^5.11.1
   flutter_secure_storage: ^11.2.0
   flutter_svg: ^2.5.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   integration_test:

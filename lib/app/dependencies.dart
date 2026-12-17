@@ -3,6 +3,7 @@ import '../core/network/api_client.dart';
 import '../core/session/session_controller.dart';
 import '../core/storage/secure_token_store.dart';
 import '../features/auth/data/auth_repository.dart';
+import '../features/profile/data/profile_repository.dart';
 
 class AppDependencies {
   AppDependencies({required this.config, required this.session})
@@ -27,4 +28,9 @@ class AppDependencies {
     api.dispose();
     session.dispose();
   }
+
+  late final ProfileRepository profile = ProfileRepository(
+    dio: api.dio,
+    session: session,
+  );
 }

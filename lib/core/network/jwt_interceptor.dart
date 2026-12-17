@@ -63,6 +63,8 @@ class JwtInterceptor extends Interceptor {
             return;
           }
           err.requestOptions.extra[_retried] = true;
+          final data = err.requestOptions.data;
+          if (data is FormData) err.requestOptions.data = data.clone();
           try {
             handler.resolve(await dio.fetch<dynamic>(err.requestOptions));
           } on DioException catch (retryError) {

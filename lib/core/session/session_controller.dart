@@ -15,6 +15,17 @@ class SessionController extends ChangeNotifier {
   int? _refreshRevision;
   bool _initialized = false;
   bool _disposed = false;
+  bool _redirectToLogin = false;
+  String? _signOutNotice;
+  bool get redirectToLogin => _redirectToLogin;
+  String? get signOutNotice => _signOutNotice;
+  String? get refreshToken => _tokens?.refreshToken;
+
+  void setSignOutNotice(String notice) {
+    _signOutNotice = notice;
+    if (!_disposed) notifyListeners();
+  }
+
   String? restorationError;
   Future<SessionTokens> Function(String refreshToken)? refreshTokens;
 
@@ -117,13 +128,18 @@ class SessionController extends ChangeNotifier {
     return _serialize(() async {
       await tokenStore.write(tokens);
       _tokens = tokens;
+      _redirectToLogin = false;
+      _signOutNotice = null;
       _initialized = true;
       _revision++;
       notifyListeners();
     });
   }
 
-  Future<void> signOut() => _serialize(_clear);
+  Future<void> signOut({bool redirectToLogin = false, String? notice}) =>
+      _serialize(
+        () => _clear(redirectToLogin: redirectToLogin, notice: notice),
+      );
 
   Future<void> invalidateIfCurrent(int revision) {
     return _serialize(() async {
@@ -131,8 +147,10 @@ class SessionController extends ChangeNotifier {
     });
   }
 
-  Future<void> _clear() async {
+  Future<void> _clear({bool redirectToLogin = false, String? notice}) async {
     _tokens = null;
+    _redirectToLogin = redirectToLogin;
+    _signOutNotice = notice;
     _initialized = true;
     restorationError = null;
     _revision++;

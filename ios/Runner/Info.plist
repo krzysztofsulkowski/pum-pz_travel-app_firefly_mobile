@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Wybierz zdjęcie, które ustawisz jako swój awatar w Firefly.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Firefly</string>
 	<key>CFBundleExecutable</key>
