@@ -34,6 +34,9 @@ void main() {
 
   testWidgets('keeps auth routes separate from the main shell', (tester) async {
     await start(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('onboarding-login')));
+    await tester.tap(find.byKey(const ValueKey('onboarding-login')));
+    await tester.pumpAndSettle();
     expect(find.text('LOGOWANIE'), findsOneWidget);
     expect(find.byType(FireflyBottomNavigation), findsNothing);
     await tester.tap(find.byKey(const ValueKey('register-tab')));
@@ -50,10 +53,12 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    final router = GoRouter.of(tester.element(find.text('LOGOWANIE')));
+    final router = GoRouter.of(
+      tester.element(find.byKey(const ValueKey('onboarding-pages'))),
+    );
     router.go(AppRoutes.statistics);
     await tester.pumpAndSettle();
-    expect(find.text('LOGOWANIE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);
     await dependencies.session.signIn(
       SessionTokens(accessToken: 'test', refreshToken: 'refresh'),
     );
@@ -61,7 +66,7 @@ void main() {
     expect(find.text('Twój dziennik podróży'), findsOneWidget);
     await dependencies.session.signOut();
     await tester.pumpAndSettle();
-    expect(find.text('LOGOWANIE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);
     expect(find.byType(FireflyBottomNavigation), findsNothing);
   });
 

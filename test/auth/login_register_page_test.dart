@@ -35,6 +35,10 @@ void main() {
   Future<void> start(WidgetTester tester, {bool register = false}) async {
     await tester.pumpWidget(FireflyApp(dependencies: dependencies));
     await tester.pumpAndSettle();
+    final login = find.byKey(const ValueKey('onboarding-login'));
+    await tester.ensureVisible(login);
+    await tester.tap(login);
+    await tester.pumpAndSettle();
     if (register) {
       await tester.ensureVisible(find.byKey(const ValueKey('register-tab')));
       await tester.tap(find.byKey(const ValueKey('register-tab')));

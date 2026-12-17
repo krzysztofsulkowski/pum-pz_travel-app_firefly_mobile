@@ -44,6 +44,12 @@ void main() {
       });
 
       await tester.pumpWidget(FireflyApp(dependencies: dependencies));
+      await session.restore();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('onboarding-login')),
+      );
+      await tester.tap(find.byKey(const ValueKey('onboarding-login')));
       await tester.pumpAndSettle();
       expect(find.text('LOGOWANIE'), findsOneWidget);
       await binding.convertFlutterSurfaceToImage();
@@ -119,7 +125,7 @@ void main() {
       expect(find.text('Twój dziennik podróży'), findsOneWidget);
       await session.signOut();
       await tester.pumpAndSettle();
-      expect(find.text('LOGOWANIE'), findsOneWidget);
+      expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);
       expect(await store.read(), isNull);
       expect(tester.takeException(), isNull);
     },

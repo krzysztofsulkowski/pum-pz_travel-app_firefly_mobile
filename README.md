@@ -48,7 +48,7 @@ Jeśli pozostaje `offline`, zamknij emulator i w Android Studio → Device Manag
 
 Pierwsze budowanie może potrwać kilka minut. Przy 16 GB RAM warto zakończyć je przed uruchomieniem emulatora i zamknąć zbędne programy. Gradle ma limit 3 GB pamięci i dwóch workerów.
 
-Aplikacja otwiera ekran logowania. Logowanie i rejestracja są podłączone do API; do ich wykonania potrzebny jest działający backend. Ekran przypomnienia hasła pozostaje placeholderem. Google i onboarding są osobnymi zadaniami.
+Aplikacja otwiera Splash Screen i odczytuje sesję z bezpiecznego magazynu. Aktywna sesja prowadzi do Startu (Dashboard), a brak sesji do trzech przewijanych slajdów Onboardingu. Przyciski „POMIŃ”, „ROZPOCZNIJ”, „Zaloguj się” i „Zarejestruj się” otwierają istniejące formularze. Logowanie i rejestracja wymagają działającego backendu. Ekran przypomnienia hasła pozostaje placeholderem; Google jest osobnym zadaniem.
 
 ## Logowanie i rejestracja
 
@@ -59,7 +59,26 @@ Aplikacja otwiera ekran logowania. Logowanie i rejestracja są podłączone do A
 - Formularze pokazują błędy walidacji, ProblemDetails API, brak połączenia, limit prób i niedostępność serwera. Podczas wysyłania przyciski i pola są blokowane. Hasła i tokeny nie są logowane.
 - Widoki korzystają z lokalnych fontów i dekoracji nagłówka z Figmy. Pola i przyciski mają obszary dotyku co najmniej 48 px oraz przewijanie dla klawiatury i większego tekstu. Przycisk Google z makiety pominięto zgodnie z zakresem #4.
 
-Test ręczny z backendem: zarejestruj unikalny e-mail i nazwę, sprawdź komunikat sukcesu, przejdź do logowania i zaloguj się. Powinien otworzyć się Start. Sprawdź również zajętą nazwę/e-mail, niezgodne hasła, błędne logowanie i brak sieci. Automatyczne przywracanie sesji po restarcie pozostaje poza #4.
+Test ręczny z backendem: zarejestruj unikalny e-mail i nazwę, sprawdź komunikat sukcesu, przejdź do logowania i zaloguj się. Powinien otworzyć się Start. Sprawdź również zajętą nazwę/e-mail, niezgodne hasła, błędne logowanie i brak sieci.
+
+## Splash, onboarding i przywracanie sesji (#3)
+
+- Splash pozostaje widoczny do zakończenia odczytu sesji. JWT z poprawnym `exp` i ewentualnym `nbf` jest przywracany lokalnie, z 30-sekundowym marginesem przed wygaśnięciem. Odczyt payloadu sprawdza czas ważności, nie podpis; autoryzację potwierdza backend przy żądaniach chronionych.
+- Wygasły lub niepoprawny JWT uruchamia publiczne `POST authentication/refresh-token` z `{refreshToken}`. API zwraca `{token, refreshToken}`; cała zrotowana para trafia do istniejącego Secure Token Storage przed otwarciem Dashboardu. Refresh token jest nieprzezroczysty; jego termin ważności i unieważnienie sprawdza wyłącznie API.
+- HTTP 400/401/403 z odświeżania oraz niepoprawna odpowiedź sesji kończą lokalną sesję. Brak sieci, HTTP 429 i błędy serwera zachowują zapis do ponownej próby. Splash pozwala ponowić odczyt lub przejść do Onboardingu bez aktywowania sesji.
+- HTTP 401 chronionego żądania uruchamia jedno wspólne odświeżanie dla równoczesnych żądań. Żądanie jest ponawiane najwyżej raz; kolejny 401 kończy sesję. Stara odpowiedź nie może unieważnić nowej sesji, a zakończony refresh nie przywróci sesji po wylogowaniu.
+- Onboarding ma przewijanie poziome, przyciski dalej/pomiń/rozpocznij i wskaźniki slajdów. Na niskim ekranie lub przy dużym tekście treść przewija się także pionowo. Nie zapisuje znacznika „obejrzano”; każde uruchomienie bez aktywnej sesji prowadzi do Onboardingu zgodnie z Issue.
+- Ilustracje i dekoracje pochodzą z makiet Figma `7:139`, `7:294`, `20:394`, `20:536`. PNG zachowują filtry poświaty nieobsługiwane przez renderer SVG; oryginalne SVG są zachowane jako źródła. Nie dodano zależności.
+
+Test ręczny: uruchom aplikację bez sesji, przewiń wszystkie slajdy w obie strony i sprawdź wejście do obu formularzy. Zaloguj się i zrestartuj aplikację przed oraz po wygaśnięciu JWT (15 minut według aktualnego API). Sprawdź też wygasły/unieważniony refresh, brak sieci podczas odświeżania, ponowienie i wylogowanie. Nie powinno być przejściowego ekranu logowania przed Dashboardem.
+
+Test Androida z testowym adapterem API i rzeczywistym Secure Token Storage:
+
+```sh
+flutter drive --driver=test_driver/integration_test.dart --target=integration_test/onboarding_test.dart -d emulator-5554
+```
+
+Zapisuje `.review/splash.png` i `.review/onboarding-1.png`–`onboarding-3.png`, sprawdza oba formularze oraz przywrócenie wygasłej sesji z rotacją tokenów. Używa fikcyjnych danych i czyści sesję przed/po teście; uruchamiaj na urządzeniu testowym.
 
 W terminalu z uruchomionym `flutter run`: `r` odświeża kod, `R` restartuje aplikację, a `q` kończy uruchomienie.
 
@@ -113,4 +132,4 @@ APK: `build/app/outputs/flutter-apk/app-debug.apk`. Podpisanie wydania produkcyj
 
 Klient API jest dostępny przez `AppDependencies.api.dio`. Endpointy podawaj względem `/api/`, bez początkowego ukośnika, np. `profile/me`. Dla żądań publicznych ustawiaj `Options(extra: {JwtInterceptor.requiresAuth: false})`; pozostałe otrzymują aktualny JWT.
 
-`session.signIn()` zapisuje parę tokenów i otwiera część główną. `session.signOut()` czyści lokalną sesję. Automatyczne przywracanie sesji, refresh tokenów i unieważnienie sesji na backendzie wymagają osobnego podłączenia. Tokenów i haseł nie zapisujemy w kodzie ani logach.
+`session.signIn()` zapisuje parę tokenów i otwiera część główną. `session.restore()` przywraca sesję przy starcie, a klient API obsługuje refresh po 401. `session.signOut()` czyści lokalną sesję; unieważnienie sesji na backendzie wymaga osobnego podłączenia. Tokenów i haseł nie zapisujemy w kodzie ani logach.
