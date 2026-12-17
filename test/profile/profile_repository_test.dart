@@ -186,8 +186,9 @@ void main() {
       var updates = 0;
       final renewed = testTokens(refresh: 'rotated-refresh');
       dependencies.api.dio.httpClientAdapter = AuthTestBackend((request) async {
-        if (request.uri.path.endsWith('/refresh-token'))
+        if (request.uri.path.endsWith('/refresh-token')) {
           return AuthTestBackend.json(jsonEncode(renewed.toJson()));
+        }
         updates++;
         if (updates == 1) return AuthTestBackend.json('{}', 401);
         expect(

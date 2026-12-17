@@ -61,6 +61,41 @@ Aplikacja otwiera Splash Screen i odczytuje sesję z bezpiecznego magazynu. Akty
 
 Test ręczny z backendem: zarejestruj unikalny e-mail i nazwę, sprawdź komunikat sukcesu, przejdź do logowania i zaloguj się. Powinien otworzyć się Start. Sprawdź również zajętą nazwę/e-mail, niezgodne hasła, błędne logowanie i brak sieci.
 
+## Profil i ustawienia (#7)
+
+Profil jest dostępny z ikony użytkownika w nagłówku. Pokazuje awatar, nazwę i e-mail oraz pozwala zmienić nazwę, zdjęcie, hasło i widoczność profilu. Korzysta ze wspólnych pól, motywu i nagłówka. Nie zawiera formularza kontaktowego ani liczników podróży, których nie zwraca endpoint profilu.
+
+**Wymagana wersja backendu:** kontrakt zweryfikowano 2026-12-17 na branchu `atrybel` (lokalny HEAD `6209ab2`, zgodny z odczytem endpointów na GitHub). Backendowy `main` nie ma jeszcze widoczności ani zmiany hasła i nie zwraca `isPublic`/`hasPassword`. Do pełnego działania #7 uruchom wersję z tym kontraktem. Mobilka nie odgaduje brakujących ustawień prywatności; niepełna odpowiedź API pokazuje błąd z możliwością ponowienia.
+
+| Operacja | Endpoint i dane |
+|---|---|
+| Odczyt | `GET profile/me` → `userName`, `email`, `avatarUrl`, `isPublic`, `hasPassword` |
+| Nazwa / zdjęcie | `PUT profile/update-profile`, multipart: `Username` i opcjonalnie `Avatar` → `username`, `avatarUrl`, `isPublic` |
+| Widoczność | `PATCH profile/visibility`, JSON `{isPublic}` → `{isPublic}` |
+| Hasło | `PUT profile/change-password`, JSON `{currentPassword, newPassword}`; dla `hasPassword=false` pomijamy `currentPassword` |
+| Wylogowanie | Publiczne `POST authentication/logout`, JSON `{refreshToken}`; nie wymaga ważnego access tokena |
+
+Źródła: [ProfileController](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/blob/atrybel/Firefly.Api/Controllers/User/ProfileController.cs), [ProfileService](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/blob/atrybel/Firefly.Api/Services/ProfileService.cs), [DTO](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/tree/atrybel/Firefly.Api/Models/Dto/Profile), [AuthController](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/blob/atrybel/Firefly.Api/Controllers/AuthController.cs).
+
+- Nazwa korzysta z istniejącej walidacji aplikacji: 3–50 znaków i znaki dopuszczane przy rejestracji. Hasło musi spełniać istniejące reguły Identity; dla kont z hasłem wymagane jest aktualne hasło, a nowe musi być inne. Powtórzenie hasła sprawdzamy lokalnie i nie wysyłamy go do API.
+- Jedyną nową bezpośrednią zależnością jest oficjalny [image_picker](https://pub.dev/packages/image_picker), potrzebny do wyboru zdjęcia z systemowej galerii. Brak funkcji aparatu i uprawnień do nagrywania. iOS ma opis dostępu do biblioteki zdjęć. Wybór można anulować. Utracony przy odtworzeniu procesu Androida wynik wyboru jest odzyskiwany po otwarciu profilu, ale nigdy automatycznie wysyłany.
+- Zdjęcie: JPG/JPEG, PNG lub WebP, maksymalnie 5 MB; sprawdzane są rozmiar, rozszerzenie i sygnatura. Awatar jest wysyłany dopiero po „ZAPISZ PROFIL”. Limit odczytu pliku obowiązuje przed wczytaniem bajtów. Publiczny URL zdjęcia (np. Supabase Storage) jest wyświetlany bez JWT. Niepoprawny URL i błąd pobrania pokazują ikonę zastępczą. Multipart jest klonowany przy jednorazowym ponowieniu po refreshu tokena.
+- Przełącznik widoczności i dane profilu zmieniają się dopiero po potwierdzeniu przez API. Błędy i niedostępność serwera są widoczne na ekranie. Podczas operacji blokowane są pola, inne operacje i wyjście z formularza.
+- „WYLOGUJ SIĘ” otwiera potwierdzenie. Po próbie unieważnienia bieżącego refresh tokena aplikacja czyści lokalną sesję i otwiera logowanie. Przy braku sieci logowanie pokazuje ostrzeżenie o niepotwierdzonym unieważnieniu na serwerze; przy błędzie magazynu osobno ostrzega o pozostałym zapisie sesji. Zakończony refresh nie przywraca wyczyszczonej lokalnej sesji.
+- Zmiana hasła w tym API unieważnia refresh tokeny. Po sukcesie mobilka usuwa lokalną sesję, otwiera logowanie i pokazuje potwierdzenie zmiany. Błąd usuwania zapisu sesji nie jest przedstawiany jako błąd samej zmiany hasła.
+
+Układ oparto na wcześniejszym odczycie makiet `161:11568`, `161:11818`, `161:11929` i istniejących komponentach. Pełne porównanie z aktualną Figmą jest zablokowane limitem MCP i brakiem sesji przeglądarkowej. iOS wymaga osobnego sprawdzenia na macOS.
+
+Test ręczny na Samsungu (USB i backend z powyższym kontraktem):
+
+1. Zaloguj się i otwórz ikonę profilu. Sprawdź nazwę, e-mail, awatar oraz zachowanie po błędzie sieci i ponowieniu.
+2. „EDYTUJ PROFIL”: błędna/zajęta nazwa, poprawna zmiana, anulowanie, wybór i odrzucenie zdjęcia. Zapisz JPG/PNG/WebP do 5 MB i ponownie otwórz profil. Sprawdź odrzucenie niedozwolonego lub za dużego pliku.
+3. Przełącz profil publiczny/prywatny; ponownie otwórz ekran i sprawdź zapis. Przy braku sieci stan powinien pozostać bez zmian.
+4. Zmień hasło: błędne aktualne, słabe nowe, niezgodne powtórzenie, a potem poprawny zapis. Powinno pojawić się logowanie z potwierdzeniem; sprawdź nowe hasło.
+5. „WYLOGUJ SIĘ”: anuluj, a potem potwierdź. Po wylogowaniu i użyciu Wstecz nie powinno być dostępu do profilu. Sprawdź również wylogowanie bez sieci i ostrzeżenie na ekranie logowania.
+
+Testy automatyczne korzystają z adaptera API i testowego wyboru zdjęć; nie wymagają emulatora. Prawdziwy wybór zdjęcia, zapis do storage i komunikację z uruchomionym API należy sprawdzić na telefonie.
+
 ## Odzyskiwanie i reset hasła (#5)
 
 - Logowanie → „Nie pamiętam hasła” otwiera formularz e-mail. Publiczne `POST authentication/forgot-password` wysyła tylko `{email}` i przyjmuje pustą odpowiedź HTTP 200. Potwierdzenie „Jeśli konto z tym adresem istnieje…” nie ujawnia istnienia konta. Zmiana adresu pozwala wysłać kolejne żądanie.
@@ -163,4 +198,4 @@ APK: `build/app/outputs/flutter-apk/app-debug.apk`. Podpisanie wydania produkcyj
 
 Klient API jest dostępny przez `AppDependencies.api.dio`. Endpointy podawaj względem `/api/`, bez początkowego ukośnika, np. `profile/me`. Dla żądań publicznych ustawiaj `Options(extra: {JwtInterceptor.requiresAuth: false})`; pozostałe otrzymują aktualny JWT.
 
-`session.signIn()` zapisuje parę tokenów i otwiera część główną. `session.restore()` przywraca sesję przy starcie, a klient API obsługuje refresh po 401. `session.signOut()` czyści lokalną sesję; unieważnienie sesji na backendzie wymaga osobnego podłączenia. Tokenów i haseł nie zapisujemy w kodzie ani logach.
+`session.signIn()` zapisuje parę tokenów i otwiera część główną. `session.restore()` przywraca sesję przy starcie, a klient API obsługuje refresh po 401. `session.signOut()` czyści lokalną sesję. Do wylogowania użytkownika używaj `auth.logout()`, które próbuje unieważnić refresh token na API, czyści lokalne tokeny i kieruje do logowania. Tokenów i haseł nie zapisujemy w kodzie ani logach.

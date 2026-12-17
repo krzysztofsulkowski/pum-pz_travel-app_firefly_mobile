@@ -23,6 +23,12 @@ void main() {
         session: session,
       );
       final backend = AuthTestBackend((request) async {
+        if (request.uri.path == '/api/profile/me') {
+          expect(request.headers['Authorization'], 'Bearer integration-access');
+          return AuthTestBackend.json(
+            '{"id":"test","userName":"traveler","email":"integration@example.com","avatarUrl":null,"isPublic":true,"hasPassword":true}',
+          );
+        }
         expect(request.headers.containsKey('Authorization'), isFalse);
         expect(request.data['password'], 'Password1!');
         if (request.uri.path.endsWith('/register')) {
@@ -116,7 +122,7 @@ void main() {
       }
       await tester.tap(find.byKey(const ValueKey('open-profile')));
       await tester.pumpAndSettle();
-      expect(find.text('Twój profil'), findsOneWidget);
+      expect(find.byKey(const ValueKey('profile-email')), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Twoje statystyki'), findsOneWidget);

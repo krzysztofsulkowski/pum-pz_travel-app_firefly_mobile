@@ -10,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/memory_token_store.dart';
+import '../support/auth_test_backend.dart';
+import '../support/profile_test_data.dart';
 
 void main() {
   late AppDependencies dependencies;
@@ -18,6 +20,10 @@ void main() {
     dependencies = AppDependencies(
       config: AppConfig(apiBaseUrl: 'https://firefly.test/api/'),
       session: SessionController(tokenStore: MemoryTokenStore()),
+      profileImagePicker: TestProfileImagePicker(),
+    );
+    dependencies.api.dio.httpClientAdapter = AuthTestBackend(
+      (_) async => AuthTestBackend.json(profileJson),
     );
   });
   tearDown(() => dependencies.dispose());
@@ -88,7 +94,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('open-profile')));
     await tester.pumpAndSettle();
-    expect(find.text('Twój profil'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-email')), findsOneWidget);
     expect(find.byType(FireflyBottomNavigation), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
