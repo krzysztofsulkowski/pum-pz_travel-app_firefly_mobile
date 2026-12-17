@@ -1,3 +1,5 @@
+import '../test/support/dashboard_test_data.dart';
+
 import 'dart:async';
 
 import 'package:firefly_mobile/app/dependencies.dart';
@@ -84,6 +86,9 @@ void main() {
     );
     final rotated = testTokens(refresh: 'rotated-platform-refresh');
     final backend = AuthTestBackend((request) async {
+      if (request.uri.path.endsWith('/trips')) {
+        return AuthTestBackend.json(emptyTripsJson);
+      }
       expect(request.uri.path, '/api/authentication/refresh-token');
       expect(request.data, {'refreshToken': 'saved-refresh'});
       expect(request.headers.containsKey('Authorization'), isFalse);
@@ -95,12 +100,15 @@ void main() {
     await tester.pumpWidget(FireflyApp(dependencies: dependencies));
     await dependencies.session.restore();
     await tester.pumpAndSettle();
-    expect(find.text('Twój dziennik podróży'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
     expect(
       (await SecureTokenStore().read())?.refreshToken,
       'rotated-platform-refresh',
     );
-    expect(backend.requests, hasLength(1));
+    expect(
+      backend.requests.where((r) => r.uri.path.contains('/authentication/')),
+      hasLength(1),
+    );
     await dependencies.session.signOut();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);

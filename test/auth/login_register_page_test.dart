@@ -1,3 +1,5 @@
+import '../support/dashboard_test_data.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -23,8 +25,11 @@ void main() {
       session: SessionController(tokenStore: store),
     );
     backend = AuthTestBackend(
-      (_) async =>
-          AuthTestBackend.json('{"token":"access","refreshToken":"refresh"}'),
+      (request) async => AuthTestBackend.json(
+        request.uri.path.endsWith('/trips')
+            ? emptyTripsJson
+            : '{"token":"access","refreshToken":"refresh"}',
+      ),
     );
     dependencies.api.dio.httpClientAdapter = backend;
   });
@@ -77,7 +82,7 @@ void main() {
     await fill(tester);
     await submit(tester);
     await tester.pumpAndSettle();
-    expect(find.text('Twój dziennik podróży'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
     expect(store.tokens?.accessToken, 'access');
     expect(store.tokens?.refreshToken, 'refresh');
   });

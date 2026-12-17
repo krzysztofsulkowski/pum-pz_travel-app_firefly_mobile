@@ -46,7 +46,10 @@ class FireflyHeader extends StatelessWidget implements PreferredSizeWidget {
       actions: [
         if (onProfile != null)
           Padding(
-            padding: const EdgeInsets.only(right: 20),
+            padding: EdgeInsets.only(
+              right: transparent ? 14 : 20,
+              top: transparent ? 12 : 0,
+            ),
             child: IconButton(
               key: const ValueKey('open-profile'),
               tooltip: 'Profil',

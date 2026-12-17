@@ -29,6 +29,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/auth/
+    - assets/dashboard/
     - assets/onboarding/
     - assets/onboarding/map/
   fonts:

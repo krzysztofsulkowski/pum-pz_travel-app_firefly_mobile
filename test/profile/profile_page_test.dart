@@ -1,3 +1,5 @@
+import '../support/dashboard_test_data.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -33,6 +35,9 @@ void main() {
       profileImagePicker: picker,
     );
     backend = AuthTestBackend((request) async {
+      if (request.uri.path.endsWith('/trips')) {
+        return AuthTestBackend.json(emptyTripsJson);
+      }
       if (request.uri.path.endsWith('/me')) {
         return AuthTestBackend.json(
           profileJson.replaceFirst(
@@ -256,7 +261,7 @@ void main() {
       await tap(tester, key('profile-logout'));
       await tap(tester, key('profile-logout-cancel'));
       expect(deps.session.isSignedIn, isTrue);
-      expect(backend.requests, hasLength(1));
+      expect(backend.requests, hasLength(2));
       await tap(tester, key('profile-logout'));
       await tap(tester, key('profile-logout-confirm'));
       expect(find.text('LOGOWANIE'), findsOneWidget);

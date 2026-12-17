@@ -1,3 +1,5 @@
+import '../test/support/dashboard_test_data.dart';
+
 import 'package:firefly_mobile/app/dependencies.dart';
 import 'package:firefly_mobile/app/firefly_app.dart';
 import 'package:firefly_mobile/core/config/app_config.dart';
@@ -23,6 +25,9 @@ void main() {
         session: session,
       );
       final backend = AuthTestBackend((request) async {
+        if (request.uri.path.endsWith('/trips')) {
+          return AuthTestBackend.json(emptyTripsJson);
+        }
         if (request.uri.path == '/api/profile/me') {
           expect(request.headers['Authorization'], 'Bearer integration-access');
           return AuthTestBackend.json(
@@ -103,12 +108,15 @@ void main() {
       );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(backend.requests, hasLength(2));
+      expect(
+        backend.requests.where((r) => r.uri.path.contains('/authentication/')),
+        hasLength(2),
+      );
       final persisted = await SecureTokenStore().read();
       expect(persisted?.accessToken, 'integration-access');
       expect(persisted?.refreshToken, 'integration-refresh');
       await tester.pumpAndSettle();
-      expect(find.text('Twój dziennik podróży'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
       await binding.takeScreenshot('home');
 
       for (final destination in [
@@ -128,7 +136,7 @@ void main() {
       expect(find.text('Twoje statystyki'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Twój dziennik podróży'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
       await session.signOut();
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);

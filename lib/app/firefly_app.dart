@@ -26,6 +26,7 @@ class _FireflyAppState extends State<FireflyApp> {
     widget.dependencies.auth,
     profile: widget.dependencies.profile,
     imagePicker: widget.dependencies.profileImagePicker,
+    trips: widget.dependencies.trips,
   );
 
   @override

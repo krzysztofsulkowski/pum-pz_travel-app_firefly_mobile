@@ -1,3 +1,5 @@
+import '../support/dashboard_test_data.dart';
+
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -26,7 +28,11 @@ void main() {
       config: AppConfig(apiBaseUrl: 'https://firefly.test/api/'),
       session: SessionController(tokenStore: store),
     );
-    backend = AuthTestBackend((_) async => AuthTestBackend.json(''));
+    backend = AuthTestBackend(
+      (request) async => AuthTestBackend.json(
+        request.uri.path.endsWith('/trips') ? emptyTripsJson : '',
+      ),
+    );
     dependencies.api.dio.httpClientAdapter = backend;
   });
   tearDown(() => dependencies.dispose());
@@ -229,7 +235,10 @@ void main() {
       expect(field('reset-success'), findsOneWidget);
       expect(field('reset-storage-warning'), findsOneWidget);
       expect(dependencies.session.isSignedIn, isFalse);
-      expect(backend.requests, hasLength(1));
+      expect(
+        backend.requests.where((r) => r.uri.path.endsWith('/reset-password')),
+        hasLength(1),
+      );
     },
   );
 

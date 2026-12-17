@@ -10,6 +10,9 @@ abstract final class AppRoutes {
   static const community = '/community';
   static const statistics = '/statistics';
   static const profile = '/profile';
+  static const newTrip = '/trips/new';
+  static String tripDetails(String id) => '/trips/${Uri.encodeComponent(id)}';
+  static String editTrip(String id) => '${tripDetails(id)}/edit';
 
   static const authentication = {
     onboarding,

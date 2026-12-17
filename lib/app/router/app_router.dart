@@ -7,6 +7,8 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/login_register_page.dart';
 import '../../features/community/presentation/community_page.dart';
 import '../../features/home/presentation/home_page.dart';
+import '../../features/home/data/trip_repository.dart';
+import '../../features/home/presentation/trip_destination_page.dart';
 import '../../features/home/presentation/main_shell.dart';
 import '../../features/map/presentation/map_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
@@ -22,6 +24,7 @@ GoRouter createAppRouter(
   AuthRepository auth, {
   ProfileRepository? profile,
   ProfileImagePicker? imagePicker,
+  TripRepository? trips,
 }) {
   final profiles =
       profile ?? ProfileRepository(dio: auth.dio, session: session);
@@ -113,7 +116,9 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (context, state) => const HomePage(),
+                builder: (context, state) => HomePage(
+                  repository: trips ?? TripRepository(dio: auth.dio),
+                ),
               ),
             ],
           ),
@@ -149,6 +154,25 @@ GoRouter createAppRouter(
           repository: profiles,
           auth: auth,
           imagePicker: imagePicker,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.newTrip,
+        builder: (context, state) =>
+            const TripDestinationPage(title: 'Nowa podróż'),
+      ),
+      GoRoute(
+        path: '/trips/:tripId/edit',
+        builder: (context, state) => TripDestinationPage(
+          title: 'Edycja podróży',
+          tripId: state.pathParameters['tripId'],
+        ),
+      ),
+      GoRoute(
+        path: '/trips/:tripId',
+        builder: (context, state) => TripDestinationPage(
+          title: 'Szczegóły podróży',
+          tripId: state.pathParameters['tripId'],
         ),
       ),
     ],

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../shared/widgets/firefly_header.dart';
+import '../../../shared/widgets/firefly_confirmation_dialog.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/auth_validation.dart';
 import '../../auth/presentation/auth_widgets.dart';
@@ -178,79 +179,16 @@ class _ProfilePageState extends State<ProfilePage> {
     final confirmed = await showDialog<bool>(
       context: context,
       barrierColor: const Color(0xCF2D2D2D),
-      builder: (context) => Dialog(
-        alignment: const Alignment(0, -0.05),
-        backgroundColor: AppColors.navigation,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 367),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(32, 20, 32, 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 32),
-                    const Expanded(
-                      child: Text(
-                        'WYLOGUJ SIĘ',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 32,
-                      child: IconButton(
-                        tooltip: 'Zamknij',
-                        padding: EdgeInsets.zero,
-                        onPressed: () => Navigator.pop(context, false),
-                        icon: const Icon(Icons.close, size: 24),
-                      ),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 30),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 257),
-                    child: const Text(
-                      'Czy na pewno chcesz się wylogować?',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        key: const ValueKey('profile-logout-cancel'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.text,
-                        ),
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('ANULUJ'),
-                      ),
-                    ),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('profile-logout-confirm'),
-                        style: _buttonStyle(),
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('WYLOGUJ SIĘ'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+      builder: (context) => FireflyConfirmationDialog(
+        title: 'WYLOGUJ SIĘ',
+        message: const Text(
+          'Czy na pewno chcesz się wylogować?',
+          textAlign: TextAlign.center,
         ),
+        confirmLabel: 'WYLOGUJ SIĘ',
+        confirmKey: 'profile-logout-confirm',
+        cancelKey: 'profile-logout-cancel',
+        confirmStyle: _buttonStyle(),
       ),
     );
     if (confirmed == true && mounted) await _perform(widget.auth.logout);

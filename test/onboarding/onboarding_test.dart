@@ -1,3 +1,6 @@
+import '../support/auth_test_backend.dart';
+import '../support/dashboard_test_data.dart';
+
 import 'dart:async';
 
 import 'package:firefly_mobile/app/dependencies.dart';
@@ -29,6 +32,9 @@ void main() {
       config: AppConfig(apiBaseUrl: 'https://firefly.test/api/'),
       session: SessionController(tokenStore: store),
     );
+    dependencies.api.dio.httpClientAdapter = AuthTestBackend(
+      (_) async => AuthTestBackend.json(emptyTripsJson),
+    );
     addTearDown(dependencies.dispose);
     await tester.pumpWidget(FireflyApp(dependencies: dependencies));
   }
@@ -59,7 +65,7 @@ void main() {
     final saved = MemoryTokenStore()..tokens = testTokens();
     await start(tester, storage: saved);
     await tester.pumpAndSettle();
-    expect(find.text('Twój dziennik podróży'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
     expect(find.byKey(const ValueKey('onboarding-pages')), findsNothing);
   });
 

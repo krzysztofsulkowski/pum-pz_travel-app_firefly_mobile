@@ -1,3 +1,5 @@
+import '../support/dashboard_test_data.dart';
+
 import 'package:firefly_mobile/app/dependencies.dart';
 import 'package:firefly_mobile/app/firefly_app.dart';
 import 'package:firefly_mobile/app/router/app_routes.dart';
@@ -23,7 +25,9 @@ void main() {
       profileImagePicker: TestProfileImagePicker(),
     );
     dependencies.api.dio.httpClientAdapter = AuthTestBackend(
-      (_) async => AuthTestBackend.json(profileJson),
+      (request) async => AuthTestBackend.json(
+        request.uri.path.endsWith('/trips') ? emptyTripsJson : profileJson,
+      ),
     );
   });
   tearDown(() => dependencies.dispose());
@@ -69,7 +73,7 @@ void main() {
       SessionTokens(accessToken: 'test', refreshToken: 'refresh'),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Twój dziennik podróży'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
     await dependencies.session.signOut();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);
@@ -84,7 +88,7 @@ void main() {
       ('map', 'Mapa podróży'),
       ('community', 'Społeczność Firefly'),
       ('statistics', 'Twoje statystyki'),
-      ('home', 'Twój dziennik podróży'),
+      ('home', 'TWOJA KOLEKCJA\nŚWIETLIKÓW:'),
     ]) {
       await tester.tap(find.byKey(ValueKey('tab-${destination.$1}')));
       await tester.pumpAndSettle();
@@ -109,12 +113,12 @@ void main() {
 
   testWidgets('shows a recoverable unknown route', (tester) async {
     await start(tester, signedIn: true);
-    GoRouter.of(tester.element(find.text('Twój dziennik podróży')))
+    GoRouter.of(tester.element(find.byKey(const ValueKey('dashboard'))))
         .go('/missing');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nie znaleziono ekranu. Wróć do aplikacji'));
     await tester.pumpAndSettle();
-    expect(find.text('Twój dziennik podróży'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dashboard')), findsOneWidget);
   });
 
   testWidgets('fits a small screen with enlarged text', (tester) async {
