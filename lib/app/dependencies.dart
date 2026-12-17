@@ -5,6 +5,7 @@ import '../core/storage/secure_token_store.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/profile/data/profile_repository.dart';
 import '../features/profile/data/profile_image_picker.dart';
+import '../features/home/data/trip_repository.dart';
 
 class AppDependencies {
   AppDependencies({
@@ -24,6 +25,7 @@ class AppDependencies {
   final SessionController session;
   final ApiClient api;
   final ProfileImagePicker? profileImagePicker;
+  late final TripRepository trips = TripRepository(dio: api.dio);
   late final AuthRepository auth = AuthRepository(
     dio: api.dio,
     session: session,
