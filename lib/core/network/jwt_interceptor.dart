@@ -58,6 +58,10 @@ class JwtInterceptor extends Interceptor {
         if (err.requestOptions.extra[_retried] != true &&
             await session.refreshIfCurrent(revision) &&
             session.isSignedIn) {
+          if (session.revision != revision + 1) {
+            handler.next(err);
+            return;
+          }
           err.requestOptions.extra[_retried] = true;
           try {
             handler.resolve(await dio.fetch<dynamic>(err.requestOptions));

@@ -25,8 +25,9 @@ class ApiClient {
           options: Options(extra: {JwtInterceptor.requiresAuth: false}),
         );
         final data = response.data;
-        if (data is! Map<String, dynamic>)
+        if (data is! Map<String, dynamic>) {
           throw const SessionRejectedException();
+        }
         return SessionTokens.fromJson(data);
       } on FormatException {
         throw const SessionRejectedException();

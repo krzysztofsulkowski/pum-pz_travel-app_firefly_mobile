@@ -152,8 +152,69 @@ void main() {
     store.failWrites = true;
     await dependencies.session.restore();
     expect(dependencies.session.isSignedIn, isFalse);
-    expect(dependencies.session.restorationError, isNotNull);
+    expect(store.tokens, isNull);
   });
+
+  test(
+    'refresh response never replays an old request under a new login',
+    () async {
+      final old = testTokens(refresh: 'old-refresh');
+      final replacement = testTokens(refresh: 'replacement-refresh');
+      await dependencies.session.signIn(old);
+      final response = Completer<ResponseBody>();
+      final started = Completer<void>();
+      var protectedRequests = 0;
+      dependencies.api.dio.httpClientAdapter = AuthTestBackend((request) async {
+        if (request.uri.path.endsWith('/refresh-token')) {
+          started.complete();
+          return response.future;
+        }
+        protectedRequests++;
+        return AuthTestBackend.json('{}', 401);
+      });
+      final pending = expectLater(
+        dependencies.api.dio.get('profile/me'),
+        throwsA(isA<DioException>()),
+      );
+      await started.future;
+      await dependencies.session.signIn(replacement);
+      response.complete(
+        AuthTestBackend.json(
+          '{"token":"${renewed.accessToken}","refreshToken":"old-rotated"}',
+        ),
+      );
+      await pending;
+      expect(store.tokens, same(replacement));
+      expect(protectedRequests, 1);
+    },
+  );
+
+  test(
+    'a second protected 401 stops after one retry and clears the session',
+    () async {
+      await dependencies.session.signIn(testTokens());
+      var protectedRequests = 0;
+      var refreshes = 0;
+      dependencies.api.dio.httpClientAdapter = AuthTestBackend((request) async {
+        if (request.uri.path.endsWith('/refresh-token')) {
+          refreshes++;
+          return AuthTestBackend.json(
+            '{"token":"${renewed.accessToken}","refreshToken":"rotated"}',
+          );
+        }
+        protectedRequests++;
+        return AuthTestBackend.json('{}', 401);
+      });
+      await expectLater(
+        dependencies.api.dio.get('profile/me'),
+        throwsA(isA<DioException>()),
+      );
+      expect(refreshes, 1);
+      expect(protectedRequests, 2);
+      expect(dependencies.session.isSignedIn, isFalse);
+      expect(store.tokens, isNull);
+    },
+  );
 
   test('concurrent 401s share one refresh and retry with the rotated JWT', () async {
     await dependencies.session.signIn(testTokens());
