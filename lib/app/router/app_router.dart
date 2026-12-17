@@ -7,6 +7,7 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/login_register_page.dart';
 import '../../features/community/presentation/community_page.dart';
 import '../../features/home/presentation/home_page.dart';
+import '../../features/home/presentation/create_trip_page.dart';
 import '../../features/home/data/trip_repository.dart';
 import '../../features/home/presentation/trip_destination_page.dart';
 import '../../features/home/presentation/main_shell.dart';
@@ -159,7 +160,7 @@ GoRouter createAppRouter(
       GoRoute(
         path: AppRoutes.newTrip,
         builder: (context, state) =>
-            const TripDestinationPage(title: 'Nowa podróż'),
+            CreateTripPage(repository: trips ?? TripRepository(dio: auth.dio)),
       ),
       GoRoute(
         path: '/trips/:tripId/edit',

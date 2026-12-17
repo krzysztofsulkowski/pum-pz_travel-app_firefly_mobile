@@ -1,4 +1,5 @@
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_colors.dart';
@@ -58,6 +59,10 @@ class AuthField extends StatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.outlined = false,
+    this.maxLines = 1,
+    this.maxLength,
+    this.fillColor,
+    this.labelWidget,
   });
 
   final String fieldKey;
@@ -72,6 +77,10 @@ class AuthField extends StatefulWidget {
   final Future<void> Function()? onSubmitted;
   final ValueChanged<String>? onChanged;
   final bool outlined;
+  final int maxLines;
+  final int? maxLength;
+  final Color? fillColor;
+  final Widget? labelWidget;
 
   @override
   State<AuthField> createState() => AuthFieldState();
@@ -87,21 +96,27 @@ class AuthFieldState extends State<AuthField> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.label,
-            style: widget.outlined ? const TextStyle(height: 1.2) : null,
-          ),
+          widget.labelWidget ??
+              Text(
+                widget.label,
+                style: widget.outlined ? const TextStyle(height: 1.2) : null,
+              ),
           const SizedBox(height: 8),
           TextFormField(
             key: ValueKey(widget.fieldKey),
             controller: widget.controller,
             enabled: widget.enabled,
+            maxLines: widget.maxLines,
+            maxLength: widget.maxLength,
+            maxLengthEnforcement: MaxLengthEnforcement.none,
             validator: widget.validator,
             obscureText: widget.password && !_visible,
             enableSuggestions: !widget.password,
             autocorrect: false,
             keyboardType: widget.keyboardType,
-            textInputAction: widget.last
+            textInputAction: widget.maxLines > 1
+                ? TextInputAction.newline
+                : widget.last
                 ? TextInputAction.done
                 : TextInputAction.next,
             autofillHints: widget.autofillHints,
@@ -120,11 +135,20 @@ class AuthFieldState extends State<AuthField> {
                   ? const BoxConstraints(minWidth: 36, minHeight: 36)
                   : null,
               semanticCounterText: widget.label,
+              counterText: widget.maxLength == null
+                  ? null
+                  : 'max ${widget.maxLength} znaków',
+              counterStyle: const TextStyle(
+                color: Color(0xFF707070),
+                fontSize: 13,
+              ),
               hintText: widget.label,
               hintStyle: const TextStyle(color: Colors.transparent),
-              fillColor: widget.outlined
-                  ? const Color(0xFF202020)
-                  : const Color(0xFF3F3F3F),
+              fillColor:
+                  widget.fillColor ??
+                  (widget.outlined
+                      ? const Color(0xFF202020)
+                      : const Color(0xFF3F3F3F)),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 12,
                 vertical: widget.outlined ? 8 : 12,

@@ -79,12 +79,9 @@ void main() {
         findsOneWidget,
       );
       await tap(tester, key('dashboard-empty-create'));
-      expect(find.text('Nowa podróż'), findsOneWidget);
-      expect(
-        find.text('Ten ekran jest jeszcze przygotowywany.'),
-        findsOneWidget,
-      );
-      await tester.pageBack();
+      expect(key('create-trip-page'), findsOneWidget);
+      expect(key('create-trip-title'), findsOneWidget);
+      await tap(tester, key('create-trip-cancel'));
       await tester.pumpAndSettle();
       expect(key('dashboard'), findsOneWidget);
       expect(backend.requests.every((r) => r.method == 'GET'), isTrue);
@@ -199,6 +196,7 @@ void main() {
       router.go(route);
       await tester.pumpAndSettle();
       expect(find.byType(TripDestinationPage), findsNothing);
+      expect(key('create-trip-page'), findsNothing);
       expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);
     }
   });
@@ -229,7 +227,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await start(tester);
       await tap(tester, key('dashboard-empty-create'));
-      expect(find.text('Nowa podróż'), findsOneWidget);
+      expect(key('create-trip-page'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
