@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nie pamiętam hasła'));
     await tester.pumpAndSettle();
-    expect(find.text('Przypomnij hasło'), findsOneWidget);
+    expect(find.text('ZMIANA HASŁA'), findsOneWidget);
   });
 
   testWidgets('protects the main routes and reacts to session changes', (

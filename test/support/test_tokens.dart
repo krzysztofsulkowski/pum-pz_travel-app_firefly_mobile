@@ -9,7 +9,12 @@ SessionTokens testTokens({
   final expiry = DateTime.now().toUtc().add(Duration(hours: expired ? -1 : 1));
   final payload = base64Url
       .encode(
-        utf8.encode(jsonEncode({'exp': expiry.millisecondsSinceEpoch ~/ 1000})),
+        utf8.encode(
+          jsonEncode({
+            'exp': expiry.millisecondsSinceEpoch ~/ 1000,
+            'jti': refresh,
+          }),
+        ),
       )
       .replaceAll('=', '');
   return SessionTokens(
