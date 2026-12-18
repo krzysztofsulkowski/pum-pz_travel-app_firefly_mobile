@@ -7,20 +7,26 @@ import '../../../app/theme/app_colors.dart';
 import '../../../core/session/session_controller.dart';
 import '../../../shared/maps/route_map.dart';
 import '../../../shared/maps/routing_attribution.dart';
+import '../../../shared/maps/country_boundaries.dart';
+import '../../home/data/trip_details.dart';
+import '../data/global_map_data.dart';
 import '../../home/data/trip_repository.dart';
 import '../../home/presentation/trip_summary_card.dart';
 import 'global_map_controller.dart';
+import 'country_map_legend.dart';
 
 class MapPage extends StatefulWidget {
   const MapPage({
     required this.repository,
     required this.session,
     this.surfaceBuilder,
+    this.loadBoundaries = CountryBoundaries.load,
     super.key,
   });
   final TripRepository repository;
   final SessionController session;
   final RouteMapSurfaceBuilder? surfaceBuilder;
+  final CountryBoundariesLoader loadBoundaries;
   @override
   State<MapPage> createState() => _MapPageState();
 }
@@ -28,6 +34,60 @@ class MapPage extends StatefulWidget {
 class _MapPageState extends State<MapPage> {
   late GlobalMapController _controller;
   double _extent = 0.55;
+  bool _countries = false, _loadingBoundaries = false;
+  CountryBoundaries? _boundaries;
+  String? _boundaryError;
+  int _boundaryGeneration = 0;
+  GlobalMapSelection? _overlaySelection;
+  CountryOverlayData? _overlay;
+
+  CountryOverlayData? get _countryOverlay {
+    if (_boundaries == null) return null;
+    final selection = _controller.selection;
+    if (!identical(_overlaySelection, selection)) {
+      _overlaySelection = selection;
+      _overlay = _boundaries!.select({
+        for (final country in selection.countries)
+          country.code: country.isTransitOnly,
+      });
+    }
+    return _overlay;
+  }
+
+  Future<void> _loadBoundaries() async {
+    if (_loadingBoundaries || _boundaries != null) return;
+    final generation = ++_boundaryGeneration;
+    setState(() {
+      _loadingBoundaries = true;
+      _boundaryError = null;
+    });
+    try {
+      final boundaries = await widget.loadBoundaries();
+      if (!mounted || generation != _boundaryGeneration) return;
+      setState(() {
+        _boundaries = boundaries;
+        _overlaySelection = null;
+      });
+    } catch (_) {
+      if (mounted && generation == _boundaryGeneration) {
+        setState(
+          () => _boundaryError =
+              'Nie udało się odczytać lokalnych granic państw.',
+        );
+      }
+    } finally {
+      if (mounted && generation == _boundaryGeneration) {
+        setState(() => _loadingBoundaries = false);
+      }
+    }
+  }
+
+  void _selectLayer(bool countries) {
+    if (_countries == countries) return;
+    setState(() => _countries = countries);
+    if (countries) _loadBoundaries();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +112,14 @@ class _MapPageState extends State<MapPage> {
   @override
   void didUpdateWidget(covariant MapPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.loadBoundaries != widget.loadBoundaries) {
+      _boundaryGeneration++;
+      _loadingBoundaries = false;
+      _boundaries = null;
+      _overlaySelection = null;
+      _overlay = null;
+      if (_countries) _loadBoundaries();
+    }
     if (widget.repository != oldWidget.repository ||
         widget.session != oldWidget.session) {
       _controller.dispose();
@@ -62,11 +130,20 @@ class _MapPageState extends State<MapPage> {
 
   @override
   void dispose() {
+    _boundaryGeneration++;
     _controller.dispose();
     super.dispose();
   }
 
-  void _help() => showDialog<void>(
+  void _help() {
+    if (_countries) {
+      showCountryMapHelp(context);
+    } else {
+      _tripHelp();
+    }
+  }
+
+  void _tripHelp() => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Mapa podróży'),
@@ -110,83 +187,151 @@ class _MapPageState extends State<MapPage> {
     ),
   );
 
-  Widget _layers() => Center(
-    child: Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF2D2D2D),
-        borderRadius: BorderRadius.circular(74),
-      ),
+  Widget _layers() => Material(
+    color: const Color(0xFF2D2D2D),
+    borderRadius: BorderRadius.circular(74),
+    child: Padding(
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.accent,
-                borderRadius: BorderRadius.circular(74),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: SvgPicture.asset(
-                      'assets/icons/map-layer-trips.svg',
-                      excludeFromSemantics: true,
-                    ),
+          for (final countries in [false, true])
+            Expanded(
+              child: Semantics(
+                selected: _countries == countries,
+                child: InkWell(
+                  key: ValueKey(
+                    countries ? 'map-layer-countries' : 'map-layer-trips',
                   ),
-                  const SizedBox(width: 6),
-                  const Flexible(
-                    child: Text(
-                      'podróże',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFF353535),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  borderRadius: BorderRadius.circular(74),
+                  onTap: () => _selectLayer(countries),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 8,
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Semantics(
-              enabled: false,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: SvgPicture.asset(
-                        'assets/icons/map-layer-countries.svg',
-                        excludeFromSemantics: true,
-                      ),
+                    decoration: BoxDecoration(
+                      color: _countries == countries ? AppColors.accent : null,
+                      borderRadius: BorderRadius.circular(74),
                     ),
-                    const SizedBox(width: 6),
-                    const Flexible(
-                      child: Text(
-                        'odwiedzone kraje',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: AppColors.inactive,
-                          fontSize: 13,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: Transform.flip(
+                            flipX: countries,
+                            child: SvgPicture.asset(
+                              countries
+                                  ? (_countries
+                                        ? 'assets/icons/map-layer-countries-active.svg'
+                                        : 'assets/icons/map-layer-countries.svg')
+                                  : (_countries
+                                        ? 'assets/icons/map-layer-trips-inactive.svg'
+                                        : 'assets/icons/map-layer-trips.svg'),
+                              excludeFromSemantics: true,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            countries ? 'odwiedzone kraje' : 'podróże',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _countries == countries
+                                  ? const Color(0xFF353535)
+                                  : AppColors.inactive,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
+    ),
+  );
+
+  String _countryYears(TripCountryDetails country) {
+    final years = <int>{};
+    var undated = false;
+    for (final trip in _controller.selection.trips) {
+      if (!trip.countries.any((c) => c.code.toUpperCase() == country.code)) {
+        continue;
+      }
+      final start = trip.startDate ?? trip.endDate;
+      final end = trip.endDate ?? trip.startDate;
+      if (start == null || end == null) {
+        undated = true;
+      } else {
+        for (var year = start.year; year <= end.year; year++) {
+          if (_controller.selectedYear == null ||
+              year == _controller.selectedYear) {
+            years.add(year);
+          }
+        }
+      }
+    }
+    return [
+      ...(years.toList()..sort((a, b) => b.compareTo(a))).map((y) => '$y'),
+      if (undated) 'brak dat',
+    ].join(', ');
+  }
+
+  Widget _countryRow(TripCountryDetails country) => Container(
+    key: ValueKey('global-country-${country.code}'),
+    margin: const EdgeInsets.symmetric(horizontal: 40, vertical: 5),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(
+      color: const Color(0xFF2D2D2D),
+      border: Border(
+        left: BorderSide(
+          color: CountryMapLegend.color(country.isTransitOnly),
+          width: 2,
+        ),
+      ),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                country.name ?? country.code,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (country.isTransitOnly)
+                const Text('Tranzyt', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: RotatedBox(
+            quarterTurns: 1,
+            child: SvgPicture.asset(
+              'assets/icons/country-row-divider.svg',
+              width: 16,
+              height: 1,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+        Flexible(
+          flex: 2,
+          child: Text(_countryYears(country), textAlign: TextAlign.end),
+        ),
+      ],
     ),
   );
 
@@ -280,7 +425,39 @@ class _MapPageState extends State<MapPage> {
                       child: const Text('Spróbuj ponownie'),
                     ),
                   ],
-                  if (c.initialized && selection.trips.isEmpty)
+                  if (_countries && _loadingBoundaries)
+                    const LinearProgressIndicator(
+                      key: ValueKey('country-boundaries-loading'),
+                    ),
+                  if (_countries && _boundaryError != null) ...[
+                    Text(
+                      _boundaryError!,
+                      key: const ValueKey('country-boundaries-error'),
+                    ),
+                    TextButton(
+                      onPressed: _loadBoundaries,
+                      key: const ValueKey('country-boundaries-retry'),
+                      child: const Text('Wczytaj granice ponownie'),
+                    ),
+                  ],
+                  if (_countries &&
+                      (_countryOverlay?.missingCodes.isNotEmpty ?? false))
+                    Text(
+                      'Brak granic dla: ${(_countryOverlay!.missingCodes.toList()..sort()).join(', ')}. Dane kraju pozostają na liście.',
+                      key: const ValueKey('country-boundaries-missing'),
+                    ),
+                  if (_countries &&
+                      c.initialized &&
+                      selection.countries.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'Brak zapisanych odwiedzonych lub tranzytowych państw dla tego wyboru.',
+                        key: ValueKey('global-map-no-countries'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (!_countries && c.initialized && selection.trips.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
                       child: Text(
@@ -289,7 +466,8 @@ class _MapPageState extends State<MapPage> {
                         textAlign: TextAlign.center,
                       ),
                     ),
-                  if (c.initialized &&
+                  if (!_countries &&
+                      c.initialized &&
                       selection.trips.isNotEmpty &&
                       selection.map.points.isEmpty &&
                       !selection.map.hasGeometry)
@@ -298,21 +476,27 @@ class _MapPageState extends State<MapPage> {
                       key: ValueKey('global-map-no-geometry'),
                       textAlign: TextAlign.center,
                     ),
-                  if (selection.missingGeometryCount > 0)
+                  if (!_countries && selection.missingGeometryCount > 0)
                     Text(
                       '${selection.missingGeometryCount} podróży bez poprawnej geometrii trasy. Punkty i dane pozostają dostępne.',
                       key: const ValueKey('global-map-missing-geometry'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 12),
                     ),
-                  RouteMapLegend(data: selection.map),
+                  if (_countries)
+                    const CountryMapLegend()
+                  else
+                    RouteMapLegend(data: selection.map),
                 ],
               ),
             ),
           ),
           SliverList.builder(
-            itemCount: selection.trips.length,
+            itemCount: _countries
+                ? selection.countries.length
+                : selection.trips.length,
             itemBuilder: (context, index) {
+              if (_countries) return _countryRow(selection.countries[index]);
               final trip = selection.trips[index];
               void open() {
                 context.push<bool>(AppRoutes.tripDetails(trip.id));
@@ -352,6 +536,8 @@ class _MapPageState extends State<MapPage> {
                 child: RouteMap(
                   key: const ValueKey('global-map-surface'),
                   data: _controller.selection.map,
+                  showCountries: _countries,
+                  countryOverlay: _countries ? _countryOverlay : null,
                   immersive: true,
                   height: constraints.maxHeight * (1 - _extent),
                   showPointNames: false,

@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme/app_colors.dart';
 import 'route_map_data.dart';
+import 'country_boundaries.dart';
 
 typedef RouteMapSurfaceBuilder = Widget Function(
   BuildContext context,
@@ -50,6 +51,8 @@ class RouteMap extends StatefulWidget {
     this.height = 340,
     this.showPointNames = true,
     this.immersive = false,
+    this.showCountries = false,
+    this.countryOverlay,
     this.surfaceBuilder,
     this.loadTimeout = const Duration(seconds: 35),
     super.key,
@@ -57,6 +60,8 @@ class RouteMap extends StatefulWidget {
   final RouteMapData data;
   final double height;
   final bool showPointNames, immersive;
+  final bool showCountries;
+  final CountryOverlayData? countryOverlay;
   final RouteMapSurfaceBuilder? surfaceBuilder;
   final Duration loadTimeout;
 
@@ -187,6 +192,8 @@ class _RouteMapState extends State<RouteMap> {
                                 ) ??
                                 _NativeRouteMap(
                                   data: widget.data,
+                                  countryOverlay: widget.countryOverlay,
+                                  showCountries: widget.showCountries,
                                   controlsTop: controlsTop,
                                   fitPadding: widget.immersive ? 80 : 48,
                                   onReady: () => _finish(attempt, error: false),
@@ -285,10 +292,14 @@ class _NativeRouteMap extends StatefulWidget {
     required this.onError,
     required this.controlsTop,
     required this.fitPadding,
+    required this.showCountries,
+    this.countryOverlay,
   });
   final RouteMapData data;
   final VoidCallback onReady, onError;
   final double controlsTop, fitPadding;
+  final bool showCountries;
+  final CountryOverlayData? countryOverlay;
   @override
   State<_NativeRouteMap> createState() => _NativeRouteMapState();
 }
@@ -297,7 +308,10 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
   final _cancel = CancelToken();
   ml.MapLibreMapController? _controller;
   String? _style;
+  String? _labelLayer;
   bool _drawing = false, _painted = false, _syncing = false;
+  bool _fitPending = true;
+  bool _routePending = true, _overlayPending = true;
   int _dataRevision = 0;
   Timer? _resizeTimer;
   Size _size = const Size(300, 340);
@@ -312,6 +326,15 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
   void didUpdateWidget(covariant _NativeRouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.data, oldWidget.data)) {
+      _fitPending = true;
+      _routePending = true;
+    }
+    if (!identical(widget.countryOverlay, oldWidget.countryOverlay)) {
+      _overlayPending = true;
+    }
+    if (!identical(widget.data, oldWidget.data) ||
+        widget.showCountries != oldWidget.showCountries ||
+        !identical(widget.countryOverlay, oldWidget.countryOverlay)) {
       _dataRevision++;
       _syncData();
     }
@@ -324,18 +347,53 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
       while (mounted) {
         final revision = _dataRevision;
         final data = widget.data;
-        if (!await _call(
-          (c) => c.setGeoJsonSource('firefly-route', data.routeSource),
-        )) {
-          return;
+        if (_routePending) {
+          _routePending = false;
+          if (!await _call(
+            (c) => c.setGeoJsonSource('firefly-route', data.routeSource),
+          )) {
+            return;
+          }
+          if (!await _call(
+            (c) => c.setGeoJsonSource('firefly-points', data.pointSource),
+          )) {
+            return;
+          }
         }
-        if (!await _call(
-          (c) => c.setGeoJsonSource('firefly-points', data.pointSource),
-        )) {
-          return;
+        if (_overlayPending) {
+          _overlayPending = false;
+          if (!await _call(
+            (c) => c.setGeoJsonSource(
+              'firefly-countries',
+              widget.countryOverlay?.source ?? CountryOverlayData.emptySource,
+            ),
+          )) {
+            return;
+          }
+        }
+        final countries = widget.showCountries;
+        for (final layer in [
+          'firefly-country-fill',
+          'firefly-country-outline',
+        ]) {
+          if (!await _call((c) => c.setLayerVisibility(layer, countries))) {
+            return;
+          }
+        }
+        for (final layer in [
+          'firefly-route-lines',
+          'firefly-point-circles',
+          'firefly-point-labels',
+        ]) {
+          if (!await _call((c) => c.setLayerVisibility(layer, !countries))) {
+            return;
+          }
         }
         if (revision != _dataRevision) continue;
-        await _fit();
+        if (_fitPending) {
+          _fitPending = false;
+          await _fit();
+        }
         if (!mounted) return;
         if (revision != _dataRevision) continue;
         setState(() {});
@@ -379,6 +437,12 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
           style['layers'] is! List) {
         throw const FormatException('Invalid map style');
       }
+      _labelLayer = (style['layers'] as List)
+          .whereType<Map>()
+          .where((layer) => layer['type'] == 'symbol')
+          .map((layer) => layer['id'])
+          .whereType<String>()
+          .firstOrNull;
       if (mounted) setState(() => _style = jsonEncode(style));
     } on Exception {
       if (mounted) widget.onError();
@@ -402,6 +466,40 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
     if (_drawing || _painted) return;
     _drawing = true;
     try {
+      if (!await _call(
+        (c) => c.addGeoJsonSource(
+          'firefly-countries',
+          CountryOverlayData.emptySource,
+        ),
+      )) {
+        return;
+      }
+      if (!await _call(
+        (c) => c.addFillLayer(
+          'firefly-countries',
+          'firefly-country-fill',
+          const ml.FillLayerProperties(
+            fillColor: CountryOverlayData.colorExpression,
+            fillOpacity: 0.7,
+          ),
+          belowLayerId: _labelLayer,
+        ),
+      )) {
+        return;
+      }
+      if (!await _call(
+        (c) => c.addLineLayer(
+          'firefly-countries',
+          'firefly-country-outline',
+          const ml.LineLayerProperties(
+            lineColor: CountryOverlayData.colorExpression,
+            lineWidth: 1.2,
+          ),
+          belowLayerId: _labelLayer,
+        ),
+      )) {
+        return;
+      }
       if (!await _call(
         (c) => c.addGeoJsonSource('firefly-route', widget.data.routeSource),
       )) {

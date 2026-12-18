@@ -12,6 +12,7 @@ import 'package:firefly_mobile/features/home/data/trip_details.dart';
 import 'package:firefly_mobile/features/home/data/trip_draft.dart';
 import 'package:firefly_mobile/features/map/presentation/map_page.dart';
 import 'package:firefly_mobile/shared/maps/route_map.dart';
+import 'package:firefly_mobile/shared/maps/country_boundaries.dart';
 import 'package:firefly_mobile/shared/maps/route_map_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -22,6 +23,7 @@ import '../support/dashboard_test_data.dart';
 import '../support/global_map_test_data.dart';
 import '../support/memory_token_store.dart';
 import '../support/test_tokens.dart';
+import '../support/country_boundaries_test_data.dart';
 
 class _Surface extends StatefulWidget {
   const _Surface(this.data, this.ready, this.mounted);
@@ -91,7 +93,10 @@ void main() {
   });
   tearDown(() => deps.dispose());
   Finder key(String value) => find.byKey(ValueKey(value));
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(
+    WidgetTester tester, {
+    CountryBoundariesLoader? loadBoundaries,
+  }) async {
     final router = GoRouter(
       initialLocation: AppRoutes.map,
       routes: [
@@ -101,6 +106,9 @@ void main() {
             body: MapPage(
               repository: deps.trips,
               session: deps.session,
+              loadBoundaries:
+                  loadBoundaries ??
+                  () async => CountryBoundaries.fromJson(boundaryFixture()),
               surfaceBuilder: (_, data, ready, error) =>
                   _Surface(data, ready, () => mounts++),
             ),
@@ -147,6 +155,219 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  Future<void> layer(WidgetTester tester, bool countries) async {
+    final target = key(countries ? 'map-layer-countries' : 'map-layer-trips');
+    await Scrollable.ensureVisible(tester.element(target));
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Map<String, bool> overlayStatuses(WidgetTester tester) => {
+    for (final feature in map(tester).countryOverlay!.source['features'])
+      feature['properties']['code'] as String:
+          feature['properties']['transit'] as bool,
+  };
+
+  testWidgets(
+    'layers reuse the map and API snapshot, lazy boundaries load only once',
+    (tester) async {
+      var loads = 0;
+      await start(
+        tester,
+        loadBoundaries: () async {
+          loads++;
+          return CountryBoundaries.fromJson(boundaryFixture());
+        },
+      );
+      final original = map(tester).data;
+      final surface = tester.state(find.byType(_Surface));
+      final requests = backend.requests.length;
+      expect(loads, 0);
+      for (var i = 0; i < 3; i++) {
+        await layer(tester, true);
+        expect(map(tester).showCountries, isTrue);
+        expect(map(tester).data, same(original));
+        expect(tester.state(find.byType(_Surface)), same(surface));
+        expect(key('country-map-legend'), findsOneWidget);
+        await layer(tester, false);
+        expect(map(tester).showCountries, isFalse);
+        expect(map(tester).countryOverlay, isNull);
+      }
+      expect(loads, 1);
+      expect(backend.requests, hasLength(requests));
+      expect(mounts, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'country colors follow authoritative metadata and year, visited wins over transit',
+    (tester) async {
+      records = [
+        globalTrip(1, year: 2025, endYear: 2026)
+          ..['countries'] = [
+            {
+              'countryCode': 'DE',
+              'countryName': 'Niemcy',
+              'isTransitOnly': true,
+            },
+          ],
+        globalTrip(2)
+          ..['countries'] = [
+            {
+              'countryCode': 'DE',
+              'countryName': 'Niemcy',
+              'isTransitOnly': false,
+            },
+            {
+              'countryCode': 'PL',
+              'countryName': 'Polska',
+              'isTransitOnly': false,
+            },
+          ],
+        globalTrip(3, year: null)
+          ..['countries'] = [
+            {'countryCode': 'CY', 'countryName': 'Cypr', 'isTransitOnly': true},
+          ],
+      ];
+      await start(tester);
+      await layer(tester, true);
+      final requests = backend.requests.length;
+      expect(overlayStatuses(tester), {'DE': false, 'PL': false, 'CY': true});
+      await year(tester, '2025');
+      expect(overlayStatuses(tester), {'DE': true});
+      await year(tester, '2026');
+      expect(overlayStatuses(tester), {'DE': false, 'PL': false});
+      await year(tester, 'Wszystkie');
+      expect(overlayStatuses(tester)['CY'], isTrue);
+      expect(backend.requests, hasLength(requests));
+      expect(mounts, 1);
+    },
+  );
+
+  testWidgets(
+    'empty and unmatched API countries have distinct explanations without inferring stops',
+    (tester) async {
+      records = [globalTrip(1)..['countries'] = []];
+      await start(tester);
+      await layer(tester, true);
+      expect(key('global-map-no-countries'), findsOneWidget);
+      expect(overlayStatuses(tester), isEmpty);
+      expect(map(tester).data.points, isNotEmpty);
+      records[0]['countries'] = [
+        {
+          'countryCode': 'ZZ',
+          'countryName': 'Nieznany',
+          'isTransitOnly': false,
+        },
+      ];
+      records[0]['updatedAt'] = '2026-03-10T12:00:00Z';
+      await tester.tap(key('global-map-refresh'));
+      await tester.pumpAndSettle();
+      expect(key('country-boundaries-missing'), findsOneWidget);
+      await reveal(tester, key('global-country-ZZ'));
+      expect(find.text('Nieznany'), findsOneWidget);
+      expect(overlayStatuses(tester), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'local boundary failure can retry without API reload and late asset completion is safe',
+    (tester) async {
+      var loads = 0;
+      final pending = Completer<CountryBoundaries>();
+      await start(
+        tester,
+        loadBoundaries: () async {
+          if (++loads == 1) throw const FormatException('bad asset');
+          return pending.future;
+        },
+      );
+      final requests = backend.requests.length;
+      await layer(tester, true);
+      expect(key('country-boundaries-error'), findsOneWidget);
+      await tester.tap(key('country-boundaries-retry'));
+      await tester.pump();
+      expect(key('country-boundaries-loading'), findsOneWidget);
+      // A continuous progress indicator cannot settle before the asset completes.
+      await tester.tap(key('map-layer-trips'));
+      await tester.pump();
+      expect(map(tester).showCountries, isFalse);
+      pending.complete(CountryBoundaries.fromJson(boundaryFixture()));
+      await tester.pumpAndSettle();
+      await layer(tester, true);
+      expect(key('country-boundaries-error'), findsNothing);
+      expect(loads, 2);
+      expect(backend.requests, hasLength(requests));
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'country overlay refreshes on successful trip deletion without rebuilding the map',
+    (tester) async {
+      records = [
+        globalTrip(1)
+          ..['countries'] = [
+            {
+              'countryCode': 'CY',
+              'countryName': 'Cypr',
+              'isTransitOnly': false,
+            },
+          ],
+      ];
+      await start(tester);
+      await layer(tester, true);
+      expect(overlayStatuses(tester), {'CY': false});
+      records.clear();
+      final deleted = deps.trips.delete(tripId(1));
+      await tester.pumpAndSettle();
+      await deleted;
+      expect(overlayStatuses(tester), isEmpty);
+      expect(key('global-map-no-countries'), findsOneWidget);
+      expect(mounts, 1);
+    },
+  );
+
+  testWidgets('disposing the map ignores a pending boundary load', (
+    tester,
+  ) async {
+    final pending = Completer<CountryBoundaries>();
+    await start(tester, loadBoundaries: () => pending.future);
+    await tester.tap(key('map-layer-countries'));
+    await tester.pump();
+    expect(key('country-boundaries-loading'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    pending.complete(CountryBoundaries.fromJson(boundaryFixture()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('country help, attributions and large text fit a small screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await start(tester);
+    await layer(tester, true);
+    await tester.tap(find.byTooltip('O mapie podróży'));
+    await tester.pumpAndSettle();
+    expect(find.text('LEGENDA'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(key('country-legend-close'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('global-map-credits'));
+    await tester.pumpAndSettle();
+    expect(find.text('Made with Natural Earth'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'all routes and points render and year changes reuse data and the mounted map',
