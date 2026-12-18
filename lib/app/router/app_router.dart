@@ -10,6 +10,7 @@ import '../../features/home/presentation/home_page.dart';
 import '../../features/home/presentation/create_trip_page.dart';
 import '../../features/home/data/trip_repository.dart';
 import '../../features/home/presentation/trip_destination_page.dart';
+import '../../features/home/presentation/trip_details_page.dart';
 import '../../features/home/presentation/main_shell.dart';
 import '../../features/map/presentation/map_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
@@ -171,9 +172,9 @@ GoRouter createAppRouter(
       ),
       GoRoute(
         path: '/trips/:tripId',
-        builder: (context, state) => TripDestinationPage(
-          title: 'Szczegóły podróży',
-          tripId: state.pathParameters['tripId'],
+        builder: (context, state) => TripDetailsPage(
+          tripId: state.pathParameters['tripId']!,
+          repository: trips ?? TripRepository(dio: auth.dio),
         ),
       ),
     ],

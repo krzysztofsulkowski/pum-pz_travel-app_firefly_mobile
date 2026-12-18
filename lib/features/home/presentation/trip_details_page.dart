@@ -1,0 +1,442 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/router/app_routes.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../shared/maps/route_map.dart';
+import '../../../shared/maps/routing_attribution.dart';
+import '../../../shared/widgets/transport_icon.dart';
+import '../../auth/data/auth_repository.dart';
+import '../data/trip_details.dart';
+import '../data/trip_repository.dart';
+
+class TripDetailsPage extends StatefulWidget {
+  const TripDetailsPage({
+    required this.tripId,
+    required this.repository,
+    this.mapSurfaceBuilder,
+    super.key,
+  });
+  final String tripId;
+  final TripRepository repository;
+  final RouteMapSurfaceBuilder? mapSurfaceBuilder;
+
+  @override
+  State<TripDetailsPage> createState() => _TripDetailsPageState();
+}
+
+class _TripDetailsPageState extends State<TripDetailsPage> {
+  CancelToken? _cancel;
+  int _revision = 0;
+  TripDetails? _trip;
+  String? _error;
+  bool _notFound = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant TripDetailsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tripId != oldWidget.tripId ||
+        widget.repository != oldWidget.repository) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final revision = ++_revision;
+    _cancel?.cancel();
+    final cancel = _cancel = CancelToken();
+    setState(() {
+      _trip = null;
+      _error = null;
+      _notFound = false;
+    });
+    try {
+      final trip = await widget.repository.details(
+        widget.tripId,
+        cancelToken: cancel,
+      );
+      if (mounted && revision == _revision && !cancel.isCancelled) {
+        setState(() => _trip = trip);
+      }
+    } on AuthFailure catch (error) {
+      if (mounted && revision == _revision && !cancel.isCancelled) {
+        setState(() {
+          _error = error.message;
+          _notFound = error is TripNotFoundFailure;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _revision++;
+    _cancel?.cancel();
+    super.dispose();
+  }
+
+  void _back() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutes.home);
+    }
+  }
+
+  void _help() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Trasa podróży'),
+      content: const SingleChildScrollView(
+        child: Text(
+          'Numery na mapie oznaczają kolejne punkty. Kolory i legenda rozróżniają transport. Przesuwaj mapę palcem, przybliżaj gestem lub przyciskami +/−. Przycisk dopasowania obejmuje całą trasę. Oś czasu pokazuje odcinki od poprzedniego punktu. Dystanse i geometria pochodzą z zapisanej podróży.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Rozumiem'),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    key: const ValueKey('trip-details-page'),
+    appBar: AppBar(
+      backgroundColor: AppColors.navigation,
+      leading: BackButton(onPressed: _back),
+      actions: [
+        IconButton(
+          tooltip: 'Jak czytać trasę?',
+          onPressed: _help,
+          icon: SvgPicture.asset(
+            'assets/dashboard/help.svg',
+            width: 28,
+            height: 28,
+          ),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      top: false,
+      child: _trip != null
+          ? _content(_trip!)
+          : _error != null
+          ? Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _error!,
+                      key: ValueKey(
+                        _notFound
+                            ? 'trip-details-not-found'
+                            : 'trip-details-error',
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    if (!_notFound)
+                      FilledButton(
+                        onPressed: _load,
+                        key: const ValueKey('trip-details-retry'),
+                        child: const Text('Spróbuj ponownie'),
+                      ),
+                    TextButton(
+                      onPressed: _back,
+                      child: const Text('Wróć do podróży'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : const Center(
+              child: CircularProgressIndicator(
+                key: ValueKey('trip-details-loading'),
+                semanticsLabel: 'Pobieranie szczegółów podróży',
+              ),
+            ),
+    ),
+  );
+
+  Widget _content(TripDetails trip) => ListView(
+    key: ValueKey('trip-details-scroll-${trip.id}'),
+    padding: const EdgeInsets.only(bottom: 28),
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: RouteMap(
+          data: trip.mapData,
+          height: (MediaQuery.sizeOf(context).width * 0.72)
+              .clamp(260, 360)
+              .toDouble(),
+          showPointNames: false,
+          surfaceBuilder: widget.mapSurfaceBuilder,
+        ),
+      ),
+      if (trip.geometryInvalid)
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 28),
+          child: Text(
+            'Nie można wyświetlić zapisanej geometrii trasy.',
+            key: ValueKey('trip-details-geometry-error'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 650),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 40),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Rzućmy światło na Twoją podróż...',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Caveat',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: Color(0xFF9F9F9F),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 36),
+                      child: _card(
+                        Column(
+                          children: [
+                            if (trip.summary.countries.isNotEmpty)
+                              Text(
+                                trip.summary.countries.join(' · '),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 2,
+                                  color: AppColors.accent,
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            Text(
+                              trip.title,
+                              key: const ValueKey('trip-details-title'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              trip.dateLabel,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'Caveat',
+                                fontSize: 15,
+                                color: Color(0xFF9F9F9F),
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                            Text(
+                              trip.description?.trim().isNotEmpty == true
+                                  ? trip.description!
+                                  : 'Brak opisu podróży.',
+                              key: const ValueKey('trip-details-description'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w300,
+                                fontStyle: FontStyle.italic,
+                                color: Color(0xFF9F9F9F),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Image.asset(
+                      'assets/dashboard/firefly.png',
+                      width: 84,
+                      height: 71,
+                      excludeFromSemantics: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                if (trip.stops.isEmpty)
+                  const Text(
+                    'Ta podróż nie ma zapisanych punktów.',
+                    key: ValueKey('trip-details-no-stops'),
+                    textAlign: TextAlign.center,
+                  ),
+                for (var i = 0; i < trip.stops.length; i++) ...[
+                  if (i > 0) _segment(trip.stops[i]),
+                  _point(trip.stops[i]),
+                ],
+                const SizedBox(height: 28),
+                _card(
+                  Column(
+                    children: [
+                      Text(
+                        _distance(trip.totalDistanceMeters),
+                        key: const ValueKey('trip-details-distance'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.accent,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 20,
+                        ),
+                      ),
+                      const Text(
+                        'przebytych łącznie',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 15),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 16),
+        child: RoutingAttribution(),
+      ),
+    ],
+  );
+
+  Widget _card(Widget child) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+    decoration: BoxDecoration(
+      color: const Color(0xFF2D2D2D),
+      border: Border.all(color: const Color(0xFF4A4A4A)),
+    ),
+    child: child,
+  );
+
+  Widget _point(TripStopDetails stop) => Row(
+    key: ValueKey('trip-stop-${stop.id}'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 24,
+        height: 32,
+        child: OverflowBox(
+          maxWidth: 70,
+          maxHeight: 70,
+          child: Image.asset(
+            'assets/dashboard/light.png',
+            width: 70,
+            height: 70,
+            excludeFromSemantics: true,
+          ),
+        ),
+      ),
+      const SizedBox(width: 16),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                stop.name,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              if (stop.locationName?.trim().isNotEmpty == true &&
+                  stop.locationName != stop.name)
+                Text(
+                  stop.locationName!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF9F9F9F),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _segment(TripStopDetails destination) {
+    final code = destination.transportModeCode ?? 'other';
+    final label = destination.transportModeName?.trim().isNotEmpty == true
+        ? destination.transportModeName!
+        : RouteTransportStyle.forCode(code).name;
+    return Row(
+      children: [
+        SizedBox(
+          width: 24,
+          height: 66,
+          child: Center(child: Container(width: 2, color: AppColors.accent)),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TransportIcon(
+                    code,
+                    key: ValueKey('trip-transport-${destination.id}'),
+                    color: AppColors.accent,
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: Color(0xFF9F9F9F),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                _distance(destination.distanceFromPreviousMeters),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF9F9F9F),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _distance(double? meters) => meters == null
+      ? 'Dystans nieznany'
+      : '${(meters / 1000).toStringAsFixed(meters % 1000 == 0 ? 0 : 1).replaceAll('.', ',')} km';
+}

@@ -48,12 +48,14 @@ class RouteMap extends StatefulWidget {
   const RouteMap({
     required this.data,
     this.height = 340,
+    this.showPointNames = true,
     this.surfaceBuilder,
     this.loadTimeout = const Duration(seconds: 35),
     super.key,
   });
   final RouteMapData data;
   final double height;
+  final bool showPointNames;
   final RouteMapSurfaceBuilder? surfaceBuilder;
   final Duration loadTimeout;
 
@@ -230,7 +232,7 @@ class _RouteMapState extends State<RouteMap> {
               ),
           ],
         ),
-        if (widget.data.points.isNotEmpty)
+        if (widget.showPointNames && widget.data.points.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Text(

@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:firefly_mobile/app/dependencies.dart';
 import 'package:firefly_mobile/app/firefly_app.dart';
 import 'package:firefly_mobile/app/router/app_routes.dart';
 import 'package:firefly_mobile/core/config/app_config.dart';
 import 'package:firefly_mobile/core/session/session_controller.dart';
 import 'package:firefly_mobile/features/home/presentation/trip_destination_page.dart';
+import 'package:firefly_mobile/features/home/presentation/trip_details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +15,7 @@ import '../support/auth_test_backend.dart';
 import '../support/dashboard_test_data.dart';
 import '../support/memory_token_store.dart';
 import '../support/test_tokens.dart';
+import '../support/trip_details_test_data.dart';
 
 void main() {
   late AppDependencies deps;
@@ -27,6 +31,11 @@ void main() {
       session: SessionController(tokenStore: MemoryTokenStore()),
     );
     deps.api.dio.httpClientAdapter = backend = AuthTestBackend((request) async {
+      if (request.method == 'GET' && request.path == 'trips/${tripId(1)}') {
+        return AuthTestBackend.json(
+          jsonEncode(tripDetailsJson(geometry: false)),
+        );
+      }
       if (request.method == 'DELETE') {
         if (rejectDelete) {
           return AuthTestBackend.json(
@@ -93,11 +102,9 @@ void main() {
       body = tripsJson();
       await start(tester);
       await tap(tester, key('trip-${tripId(1)}'));
-      expect(find.text('Szczegóły podróży'), findsOneWidget);
+      expect(key('trip-details-page'), findsOneWidget);
       expect(
-        tester
-            .widget<TripDestinationPage>(find.byType(TripDestinationPage))
-            .tripId,
+        tester.widget<TripDetailsPage>(find.byType(TripDetailsPage)).tripId,
         tripId(1),
       );
       await tester.pageBack();
@@ -196,6 +203,7 @@ void main() {
       router.go(route);
       await tester.pumpAndSettle();
       expect(find.byType(TripDestinationPage), findsNothing);
+      expect(find.byType(TripDetailsPage), findsNothing);
       expect(key('create-trip-page'), findsNothing);
       expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);
     }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../shared/maps/routing_attribution.dart';
+import '../../../shared/widgets/transport_icon.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/trip_repository.dart';
 import '../data/trip_route.dart';
@@ -235,21 +236,6 @@ class TripStagesEditor extends StatelessWidget {
 
   Widget _mode(BuildContext context, TripStopDraft stop, TransportMode mode) {
     final selected = stop.transport?.id == mode.id;
-    final nativeIcon = switch (mode.code) {
-      'walk' => Icons.directions_walk_outlined,
-      'bike' => Icons.directions_bike_outlined,
-      'bus' => Icons.directions_bus_outlined,
-      'ferry' => Icons.directions_boat_outlined,
-      _ => null,
-    };
-    final icon =
-        {
-          'car': 'car',
-          'plane': 'plane',
-          'train': 'train',
-          'other': 'other',
-        }[mode.code] ??
-        'other';
     return Semantics(
       selected: selected,
       button: true,
@@ -278,24 +264,10 @@ class TripStagesEditor extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (nativeIcon != null)
-                Icon(
-                  nativeIcon,
-                  size: 24,
-                  color: selected ? AppColors.background : AppColors.text,
-                )
-              else
-                SvgPicture.asset(
-                  'assets/trips/$icon.svg',
-                  width: 24,
-                  height: 24,
-                  colorFilter: selected
-                      ? const ColorFilter.mode(
-                          AppColors.background,
-                          BlendMode.srcIn,
-                        )
-                      : null,
-                ),
+              TransportIcon(
+                mode.code,
+                color: selected ? AppColors.background : null,
+              ),
               const SizedBox(height: 4),
               Text(
                 mode.name,
