@@ -119,10 +119,27 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
         IconButton(
           tooltip: 'Jak czytać trasę?',
           onPressed: _help,
-          icon: SvgPicture.asset(
-            'assets/dashboard/help.svg',
-            width: 28,
-            height: 28,
+          icon: SizedBox.square(
+            dimension: 28,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SvgPicture.asset(
+                  'assets/dashboard/help.svg',
+                  width: 28,
+                  height: 28,
+                ),
+                const Text(
+                  '?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFF353535),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

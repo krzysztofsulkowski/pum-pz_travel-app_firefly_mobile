@@ -238,6 +238,13 @@ void main() {
     'map help is interactive and does not issue another API request',
     (tester) async {
       await start(tester);
+      expect(
+        find.descendant(
+          of: find.byTooltip('Jak czytać trasę?'),
+          matching: find.text('?'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Jak czytać trasę?'));
       await tester.pumpAndSettle();
       expect(find.text('Trasa podróży'), findsOneWidget);
