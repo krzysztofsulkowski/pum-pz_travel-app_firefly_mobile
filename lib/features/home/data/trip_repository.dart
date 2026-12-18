@@ -3,10 +3,88 @@ import 'package:dio/dio.dart';
 import '../../auth/data/auth_repository.dart';
 import 'trip.dart';
 import 'trip_draft.dart';
+import 'trip_route.dart';
 
 class TripRepository {
   const TripRepository({required this.dio});
   final Dio dio;
+
+  Future<List<TransportMode>> transportModes({CancelToken? cancelToken}) async {
+    try {
+      final response = await dio.get<dynamic>(
+        'trips/transport-modes',
+        cancelToken: cancelToken,
+      );
+      if (response.data is! List) throw const FormatException();
+      final modes = (response.data as List)
+          .map(TransportMode.fromJson)
+          .toList();
+      if (modes.map((m) => m.id).toSet().length != modes.length) {
+        throw const FormatException();
+      }
+      return modes;
+    } on DioException catch (error) {
+      throw AuthFailure.fromDio(error);
+    } on FormatException {
+      throw const AuthFailure(
+        'Serwer zwrócił nieprawidłowe środki transportu. Spróbuj ponownie.',
+      );
+    }
+  }
+
+  Future<List<PlaceSuggestion>> searchPlaces(
+    String query, {
+    CancelToken? cancelToken,
+  }) async {
+    final text = query.trim();
+    if (text.length < 3) return [];
+    if (text.length > 100) {
+      throw const AuthFailure('Wpisz maksymalnie 100 znaków.');
+    }
+    try {
+      final response = await dio.get<dynamic>(
+        'places/search',
+        queryParameters: {'query': text, 'limit': 5, 'language': 'pl'},
+        cancelToken: cancelToken,
+      );
+      final data = response.data;
+      if (data is! Map<String, dynamic> ||
+          data['places'] is! List ||
+          data['attribution'] is! String) {
+        throw const FormatException();
+      }
+      return (data['places'] as List).map(PlaceSuggestion.fromJson).toList();
+    } on DioException catch (error) {
+      throw AuthFailure.fromDio(error);
+    } on FormatException {
+      throw const AuthFailure(
+        'Serwer zwrócił nieprawidłowe miejscowości. Spróbuj ponownie.',
+      );
+    }
+  }
+
+  Future<TripRoutePreview> previewRoute(
+    List<TripStopDraft> stops, {
+    CancelToken? cancelToken,
+  }) async {
+    final error = TripStopDraft.validate(stops);
+    if (error != null) throw AuthFailure(error);
+    try {
+      final response = await dio.post<dynamic>(
+        'trips/route-preview',
+        data: {'stops': TripStopDraft.serialize(stops)},
+        cancelToken: cancelToken,
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+      return TripRoutePreview.fromJson(response.data, stopCount: stops.length);
+    } on DioException catch (error) {
+      throw AuthFailure.fromDio(error);
+    } on FormatException {
+      throw const AuthFailure(
+        'Serwer zwrócił nieprawidłowy podgląd trasy. Spróbuj ponownie.',
+      );
+    }
+  }
 
   Future<void> create(TripDraft draft, {CancelToken? cancelToken}) async {
     final error = draft.validationError;
@@ -16,6 +94,7 @@ class TripRepository {
         'trips',
         data: draft.toJson(),
         cancelToken: cancelToken,
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
       );
     } on DioException catch (error) {
       throw AuthFailure.fromDio(error);

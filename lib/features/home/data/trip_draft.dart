@@ -1,15 +1,20 @@
+import 'trip_route.dart';
+
 class TripDraft {
   TripDraft({
     required this.title,
     this.description,
     DateTime? startDate,
     DateTime? endDate,
+    List<TripStopDraft> stops = const [],
   }) : startDate = calendarDate(startDate),
-       endDate = calendarDate(endDate);
+       endDate = calendarDate(endDate),
+       stops = List.unmodifiable(stops);
 
   final String title;
   final String? description;
   final DateTime? startDate, endDate;
+  final List<TripStopDraft> stops;
   static const titleLimit = 150, descriptionLimit = 2000;
 
   static DateTime? calendarDate(DateTime? date) =>
@@ -56,7 +61,7 @@ class TripDraft {
       'description': note == null || note.isEmpty ? null : note,
       'startDate': startDate?.toIso8601String(),
       'endDate': endDate?.toIso8601String(),
-      'stops': const <Map<String, dynamic>>[],
+      'stops': TripStopDraft.serialize(stops),
     };
   }
 }
