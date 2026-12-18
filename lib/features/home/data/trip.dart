@@ -5,11 +5,13 @@ class Trip {
     required this.countries,
     this.startDate,
     this.endDate,
+    this.updatedAt,
   });
 
   final String id, title;
   final List<String> countries;
   final DateTime? startDate, endDate;
+  final DateTime? updatedAt;
 
   static final _id = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -55,6 +57,13 @@ class Trip {
       countries: List.unmodifiable(countries),
       startDate: start,
       endDate: end,
+      updatedAt: value['updatedAt'] == null
+          ? null
+          : DateTime.parse(
+              value['updatedAt'] is String
+                  ? value['updatedAt']
+                  : throw const FormatException(),
+            ),
     );
   }
 
@@ -67,7 +76,9 @@ class Trip {
     DateTime.parse(value);
     final parts = value.substring(0, 10).split('-').map(int.parse).toList();
     final date = DateTime(parts[0], parts[1], parts[2]);
-    if (date.year != parts[0] ||
+    if (date.year < 1 ||
+        date.year > 9999 ||
+        date.year != parts[0] ||
         date.month != parts[1] ||
         date.day != parts[2]) {
       throw const FormatException();

@@ -32,6 +32,7 @@ class AppDependencies {
   );
 
   void dispose() {
+    trips.dispose();
     api.dispose();
     session.dispose();
   }

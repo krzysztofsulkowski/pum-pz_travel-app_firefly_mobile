@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../auth/data/auth_repository.dart';
 import 'trip.dart';
@@ -6,9 +7,24 @@ import 'trip_details.dart';
 import 'trip_draft.dart';
 import 'trip_route.dart';
 
-class TripRepository {
-  const TripRepository({required this.dio});
+class TripRepository extends ChangeNotifier {
+  TripRepository({required this.dio});
   final Dio dio;
+  bool _disposed = false;
+  String? _lastChangedTripId;
+  String? get lastChangedTripId => _lastChangedTripId;
+
+  void _changed([String? id]) {
+    if (_disposed) return;
+    _lastChangedTripId = id?.toLowerCase();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   Future<TripDetails> details(String id, {CancelToken? cancelToken}) async {
     if (!Trip.isValidId(id)) throw const TripNotFoundFailure();
@@ -122,6 +138,7 @@ class TripRepository {
         cancelToken: cancelToken,
         options: Options(receiveTimeout: const Duration(seconds: 60)),
       );
+      _changed();
     } on DioException catch (error) {
       throw AuthFailure.fromDio(error);
     }
@@ -142,20 +159,26 @@ class TripRepository {
         cancelToken: cancelToken,
         options: Options(receiveTimeout: const Duration(seconds: 60)),
       );
+      _changed(id);
     } on DioException catch (error) {
       if (error.response?.statusCode == 404) throw const TripNotFoundFailure();
       throw AuthFailure.fromDio(error);
     }
   }
 
-  Future<TripPage> list({int page = 1, CancelToken? cancelToken}) async {
+  Future<TripPage> list({
+    int page = 1,
+    int pageSize = 20,
+    String sortBy = 'startdate',
+    CancelToken? cancelToken,
+  }) async {
     try {
       final response = await dio.get<dynamic>(
         'trips',
         queryParameters: {
           'page': page,
-          'pageSize': 20,
-          'sortBy': 'startdate',
+          'pageSize': pageSize,
+          'sortBy': sortBy,
           'sortDirection': 'desc',
         },
         cancelToken: cancelToken,
@@ -179,6 +202,7 @@ class TripRepository {
     } on DioException catch (error) {
       if (error.response?.statusCode != 404) throw AuthFailure.fromDio(error);
     }
+    _changed(id);
   }
 }
 

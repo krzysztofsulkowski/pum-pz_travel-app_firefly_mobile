@@ -9,6 +9,8 @@ class SessionController extends ChangeNotifier {
   final TokenStore tokenStore;
   SessionTokens? _tokens;
   int _revision = 0;
+  int _accountRevision = 0;
+  int get accountRevision => _accountRevision;
   Future<void>? _pending;
   Future<void>? _restoring;
   Future<bool>? _refreshing;
@@ -129,6 +131,7 @@ class SessionController extends ChangeNotifier {
       await tokenStore.write(tokens);
       _tokens = tokens;
       _redirectToLogin = false;
+      _accountRevision++;
       _signOutNotice = null;
       _initialized = true;
       _revision++;
@@ -149,6 +152,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _clear({bool redirectToLogin = false, String? notice}) async {
     _tokens = null;
+    _accountRevision++;
     _redirectToLogin = redirectToLogin;
     _signOutNotice = notice;
     _initialized = true;

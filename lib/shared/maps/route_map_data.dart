@@ -71,14 +71,19 @@ class RouteMapLeg {
     required this.toIndex,
     required this.transportCode,
     required this.geometry,
+    this.featureId,
+    this.tripId,
   });
   final int fromIndex, toIndex;
   final String transportCode;
   final RouteLineGeometry geometry;
+  final String? featureId, tripId;
 
   Map<String, dynamic> toFeature() => {
     'type': 'Feature',
+    if (featureId != null) 'id': featureId,
     'properties': {
+      if (tripId != null) 'tripId': tripId,
       'fromStopIndex': fromIndex,
       'toStopIndex': toIndex,
       'transportModeCode': transportCode,
@@ -149,10 +154,14 @@ class RouteMapPoint {
     required this.position,
     required this.name,
     required this.orderIndex,
+    this.featureId,
+    this.tripId,
+    this.stopId,
   });
   final RouteCoordinate position;
   final String name;
   final int orderIndex;
+  final String? featureId, tripId, stopId;
 }
 
 class RouteMapData {
@@ -175,8 +184,10 @@ class RouteMapData {
       for (final point in points)
         {
           'type': 'Feature',
-          'id': point.orderIndex,
+          'id': point.featureId ?? point.orderIndex,
           'properties': {
+            if (point.tripId != null) 'tripId': point.tripId,
+            if (point.stopId != null) 'stopId': point.stopId,
             'label': '${point.orderIndex + 1}',
             'name': point.name,
           },
@@ -185,7 +196,8 @@ class RouteMapData {
     ],
   };
 
-  RouteMapBounds? get bounds {
+  late final RouteMapBounds? bounds = _bounds();
+  RouteMapBounds? _bounds() {
     final coordinates = [
       for (final leg in legs)
         for (final line in leg.geometry.lines) ...line,
