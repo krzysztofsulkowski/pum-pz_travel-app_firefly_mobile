@@ -65,16 +65,80 @@ Test ręczny z backendem: zarejestruj unikalny e-mail i nazwę, sprawdź komunik
 
 „DODAJ ŚWIETLIKA” otwiera właściwy formularz pod `/trips/new`. Nazwa jest wymagana (do 150 jednostek UTF-16 zgodnie z walidacją .NET), opis opcjonalny (do 2000). Tekst jest przycinany na brzegach, a pusty opis wysyłany jako `null`. Formularz wymaga daty lub zakresu dat zgodnie z wymaganiami projektu: wybierz oba końce zakresu, dla podróży jednodniowej ten sam dzień dwukrotnie. Nie ograniczamy dat do przeszłości; dozwolone są lata 1–9999 oraz równy początek i koniec.
 
-Kontrakt zweryfikowano 2026-12-17 na `atrybel`, HEAD `6209ab2`; backendowy PR #16 nadal jest otwarty. [CreateTripDto](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/blob/atrybel/Firefly.Api/Models/Dto/Trips/CreateTripDto.cs) dopuszcza `stops: []`, a [TripService](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/blob/atrybel/Firefly.Api/Services/TripService.cs) nie wymaga punktów. Przejściowy zapis #9 wysyła uwierzytelnione `POST /api/trips` z `{title,description,startDate,endDate,stops:[]}`. Nie wysyłamy fikcyjnych krajów, punktów, dystansu ani geometrii trasy. Daty w API są nullable, ale formularz wymaga zakresu zgodnie z wymaganiami dziennika podróży.
+Podstawowe pola pochodzą z #9; zapis bez punktów był integracją przejściową. Od #10 formularz przechodzi przez kreator opisany poniżej i wymaga kompletnych punktów oraz transportu. Backend zachowuje zgodność ze starszymi klientami wysyłającymi `stops: []`.
 
 - Wybrany dzień jest kodowany jako północ UTC, np. `2026-03-29T00:00:00.000Z`, przez `DateTime.utc(year,month,day)`. Nie przeliczamy lokalnej północy metodą `toUtc()`, dzięki czemu strefa telefonu i zmiana czasu nie przesuwają daty.
 - Kalendarz i wpisywanie dat używają polskich lokalizacji już obecnej biblioteki `material_ui`. Nie dodano zależności i nie zmieniono języka innych ekranów. Pola i motyw są współdzielone z aplikacją; pole opisu obsługuje wiele wierszy i pokazuje aktualny limit.
 - Po HTTP 201 formularz zwraca wynik `true`, a istniejący Dashboard pobiera listę ponownie. Nie wstawiamy lokalnie przykładowego kafelka. Przy bezpośrednim wejściu w ścieżkę bez historii nawigacji zapis lub anulowanie otwierają Dashboard.
 - Podczas zapisu blokowane są pola, kalendarz, przyciski i Wstecz. Kolejne naciśnięcie nie wysyła drugiego żądania. Błąd API zachowuje dane i pokazuje komunikat z możliwością świadomego ponowienia. Żądania są anulowane przy usunięciu widoku. Anulowanie formularza nie tworzy podróży.
-- Typowany, niezmienny `TripDraft` i parametr `initialDraft` formularza pozwalają przenieść dane do przyszłego kreatora i odtworzyć pierwszy krok. Kreator punktów i transportu pozostaje w #10; zapis podstawowych danych bez punktów jest przejściową integracją #9.
+- Typowany, niezmienny `TripDraft` przechowuje podstawowe dane oraz punkty. `initialDraft` odtwarza dane kreatora; stan utrzymuje się podczas przechodzenia między jego krokami w tej samej sesji formularza.
 - [Makieta](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2917) została odczytana wraz z interakcjami. Limit 130 znaków z makiety zastąpiono aktualnym limitem 2000 z API. Wybór kraju i sekcję etapów pominięto w zakresie #9. Mapa jest lokalną dekoracją z Figmy, a nie interaktywną funkcją mapy. Grafiki są w `assets/trips/`.
 
-Test ręczny na Samsungu: otwórz „DODAJ ŚWIETLIKA”, spróbuj pustej nazwy i braku dat, wybierz ten sam dzień dwukrotnie (także np. 29.03.2026), dodaj opcjonalne notatki i zapisz. Sprawdź automatyczny powrót, nowy kafelek i daty po odświeżeniu/restarcie. Sprawdź anulowanie kalendarza i formularza, błędny zakres przy ręcznym wpisywaniu, brak sieci oraz szybkie wielokrotne naciśnięcie zapisu. Użyj backendu z powyższym kontraktem. Edycja, szczegóły i etapy podróży pozostają odrębnymi zadaniami.
+Test ręczny na Samsungu: otwórz „DODAJ ŚWIETLIKA”, spróbuj pustej nazwy i braku dat, wybierz ten sam dzień dwukrotnie (także np. 29.03.2026), dodaj opcjonalne notatki, przejdź dalej i uzupełnij punkty oraz transport przed zapisem. Sprawdź automatyczny powrót, nowy kafelek i daty po odświeżeniu/restarcie. Sprawdź anulowanie kalendarza i formularza, błędny zakres przy ręcznym wpisywaniu, brak sieci oraz szybkie wielokrotne naciśnięcie zapisu. Użyj backendu z powyższym kontraktem. Edycja i szczegóły pozostają odrębnymi zadaniami.
+
+## Kreator etapów podróży (#10)
+
+Makieta: [punkty i transport](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2974).
+Używamy istniejącego formularza, motywu i dekoracji oraz sześciu lokalnych SVG z makiety.
+Dwa kroki rozdzielają podstawowe informacje i punkty; Wstecz (także systemowy)
+wraca do pierwszego kroku, zachowując tytuł, daty, opis, punkty i tekst wyszukiwania.
+Anulowanie zamyka cały formularz. Szkic nie jest zapisywany trwale po zamknięciu aplikacji.
+Kraju docelowego nie wpisujemy ręcznie — backend wylicza kraje z punktów i trasy.
+
+Kontrakty zweryfikowano 2026-12-18 w backendzie
+[`ksulkowski/feat/8-routing-country-detection`, `71dcd22`](https://github.com/krzysztofsulkowski/pum-pz_travel-app_firefly_backend-web/tree/ksulkowski/feat/8-routing-country-detection):
+
+| Operacja względem `/api/` | Użycie |
+| --- | --- |
+| `GET places/search?query=Ber&limit=5&language=pl` | `places`: nazwa, pełna nazwa, współrzędne, kod/nazwa kraju i opcjonalne `externalPlaceId`. |
+| `GET trips/transport-modes` | Aktualne identyfikatory, kody i nazwy transportu z API; brak wpisanych na stałe GUID-ów. |
+| `POST trips/route-preview` | `{stops:[...]}`; pokazujemy dystans całkowity, dystanse odcinków i ostrzeżenia. Podgląd nie zapisuje podróży. |
+| `POST trips` | Dane pierwszego kroku oraz kompletne `stops`. Sukces odświeża Dashboard. |
+
+- Wymagane 2–50 punktów wybranych z podpowiedzi i transport dla każdego odcinka.
+  Współrzędne nie są wyznaczane z samego wpisanego tekstu. Edycja nazwy unieważnia
+  wybraną miejscowość i obliczony podgląd.
+- Wyszukiwanie startuje od 3 znaków, po 450 ms bez wpisywania; maksymalnie 100 znaków.
+  Stare zapytania są anulowane, a spóźnione odpowiedzi ignorowane. Brak wyników,
+  błędy API i możliwość jawnego ponowienia są widoczne w formularzu.
+- Punkty można dodać, usunąć oraz przesunąć w górę/dół przez uchwyt kolejności.
+  Zmiana kolejności lub usunięcie resetuje transport tylko dla zmienionych połączeń
+  i unieważnia podgląd. Trzeba wybrać transport dla nowych odcinków i obliczyć trasę ponownie.
+- Transport jest zapisany przy **punkcie docelowym** odcinka. Pierwszy punkt wysyła
+  `transportModeId: null`. Dostępne opcje pochodzą z API, również dodatkowe środki
+  poza samochodem, samolotem, pociągiem i innym.
+- Backend jest źródłem prawdy: nie przesyłamy obliczonych dystansów, geometrii ani
+  krajów. Przy zapisie serwer ponownie liczy trasę. Wizualizacja mapy jest osobnym zadaniem.
+- Przed zapisem wymagany jest poprawny podgląd. Zmiana dowolnego punktu/transportu
+  anuluje oczekujące obliczenia. Błędy i timeouty nie kasują danych, a POST nie jest
+  automatycznie ponawiany poza istniejącą obsługą odnowienia sesji po 401.
+- Przy wyszukiwaniu i podglądzie są widoczne linki **Powered by Geoapify**,
+  **© OpenStreetMap contributors** oraz **Made with Natural Earth**. `url_launcher`
+  służy wyłącznie do otwierania tych stałych HTTPS linków w przeglądarce; JWT nie jest tam wysyłany.
+
+API musi udostępniać powyższy branch backendu lub zawierające go wdrożenie.
+Darmowy klucz Geoapify konfiguruje się **na backendzie**, np. `Routing__ApiKey`,
+nie w aplikacji mobilnej. Bez niego wyszukiwanie i trasy drogowe zwrócą błąd API.
+Klient nie wywołuje Geoapify bezpośrednio. Limity Firefly wynoszą 30 wyszukiwań/min
+oraz 10 podglądów/min na użytkownika; 429 wymaga ograniczenia żądań i odczekania.
+
+Test ręczny na Samsungu: dane podstawowe → Dalej → wybierz dwie miejscowości
+z podpowiedzi → wybierz transport → oblicz trasę → sprawdź dystans → zapisz.
+Sprawdź też usunięcie/dodanie punktu, zmianę kolejności, powrót między krokami,
+niepoprawny tekst bez wybrania sugestii, brak transportu, brak sieci i ponowienie.
+Po zapisie sprawdź rzeczywistą podróż na liście oraz linki atrybucji.
+Testy automatyczne używają lokalnego adaptera HTTP, bez emulatora i zewnętrznych usług.
+
+APK dla telefonu podłączonego przez USB:
+
+```sh
+flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=http://localhost:5140/api/
+adb -s ID_SAMSUNGA reverse tcp:5140 tcp:5140
+adb -s ID_SAMSUNGA install -r build/app/outputs/flutter-apk/app-debug.apk
+```
+
+`install -r` aktualizuje istniejącą aplikację bez usuwania danych; nie używaj uninstall
+ani czyszczenia danych. Backend musi działać na komputerze na porcie 5140.
 
 ## Dashboard / lista podróży (#8)
 
