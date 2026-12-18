@@ -66,7 +66,7 @@ void showCountryMapHelp(BuildContext context) => showDialog<void>(
             (
               'country-visited.svg',
               'Odwiedzony kraj',
-              'Kraj oznaczony jako odwiedzony przez backend w zapisanych podróżach, także gdy był w nim przystanek.',
+              'Kraj oznaczony jako odwiedzony w zapisanych podróżach, także gdy był w nim przystanek.',
             ),
             (
               'country-unvisited.svg',
@@ -119,7 +119,7 @@ void showCountryMapHelp(BuildContext context) => showDialog<void>(
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       TextSpan(
-                        text: 'Przejazd bez zapisanego przystanku według backendu. Sam przelot nad krajem nie oznacza odwiedzin.',
+                        text: 'Przejazd bez zapisanego przystanku. Sam przelot nad krajem nie oznacza odwiedzin.',
                       ),
                     ],
                   ),
