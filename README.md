@@ -28,6 +28,87 @@ android --no-metrics sdk install ndk/28.2.13676358
 android --no-metrics sdk install platforms/android-36
 ```
 
+## Ekran statystyk (#16)
+
+Zakładka „Statystyki” pokazuje liczbę podróży, odwiedzonych państw, miejsc i łączny
+dystans oraz zestawienie samochód/samolot/pociąg/pozostałe. Wartości pochodzą
+wyłącznie z autoryzowanego `GET /api/trips/statistics`, opcjonalnie `?year=2026`.
+Kontrakt sprawdzono na backendowym `feat/9-travel-statistics` (`5fb2b85`).
+
+```json
+{
+  "year": 2026,
+  "tripCount": 3,
+  "visitedCountryCount": 2,
+  "placeCount": 8,
+  "totalDistanceKilometers": 150.25,
+  "distanceByTransportKilometers": {"car": 100, "plane": 0, "train": 30.25, "other": 20}
+}
+```
+
+- „Cała historia” pomija parametr `year`; wybór roku wysyła jego wartość. Dynamiczne
+  lata pochodzą wyłącznie z dat podsumowań podróży, pobranych z wszystkich stron
+  `GET /api/trips?page=N&pageSize=100&sortBy=createdat&sortDirection=desc`.
+  Wspólny helper `availableTripYears` obsługuje mapę i statystyki: zakres obejmuje
+  wszystkie lata między datami, jedna data określa rok, brak dat nie dodaje roku.
+  Nie pobieramy szczegółów ani geometrii do statystyk. Błąd listy lat nie ukrywa
+  poprawnego wyniku statystyk dla całej historii.
+- Liczniki i dystanse nigdy nie są obliczane z podróży w aplikacji ani uzgadniane
+  przez sumowanie transportu. Model sprawdza typy, kompletność, nieujemne i skończone
+  liczby oraz zgodność roku odpowiedzi. Kilometry są już w API; interfejs wyłącznie
+  formatuje je z polskim separatorem i do jednego miejsca po przecinku.
+- Według kontraktu backendu kraj wyłącznie tranzytowy nie zwiększa liczby odwiedzin,
+  a miejsca oznaczają zapisane punkty, również powtórne wizyty. Pozostałe kilometry
+  obejmują pozostałe/nieznane środki transportu i nieprzypisany dystans starszych
+  rekordów. Podróż wieloletnia jest w całości uwzględniana w każdym pasującym roku.
+- Wyniki zakresów są przechowywane w pamięci bieżącej sesji. Zmiana filtra korzysta
+  z gotowej odpowiedzi API albo pobiera nową; wybór nowego roku ukrywa wartości
+  poprzedniego zakresu do czasu uzyskania poprawnej odpowiedzi. Odświeżenie przyciskiem
+  lub gestem pobiera aktualne dane i lata. Błąd odświeżenia tego samego zakresu może
+  zachować jawnie oznaczony ostatni poprawny wynik. Brak danych pokazuje zera z API;
+  błąd nie jest zamieniany na fikcyjne zera.
+- Udane tworzenie/edycja/usunięcie podróży unieważnia cache. Nieaktywna zakładka
+  odświeża się po otwarciu; w aktywnej odświeżenie następuje od razu. Wylogowanie
+  i nowe konto czyszczą dane, a odnowienie JWT zachowuje cache. Zmiana zakresu,
+  zamknięcie i zmiana konta anulują zapytania; późne odpowiedzi są ignorowane.
+- „Zobacz listę” przekazuje wybrany rok do istniejącej mapy, wybierając podróże
+  lub warstwę krajów. Jeśli rok zniknął z aktualnych danych mapy, widok wraca do
+  Wszystkie. Nie dodano nowych ekranów ani przeliczania statystyk po stronie mapy.
+- Układ oparto na [makiecie 2:4533](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-4533),
+  z istniejącym nagłówkiem, dolnym paskiem, motywem i ikoną kraju. Natywne widgety
+  dostosowują wysokość kafelków i liczbę kolumn transportu do szerokości/tekstu.
+  Dodano sześć małych eksportów SVG z Figmy; świetlik i punkt mają również PNG
+  renderowane z oryginalnych SVG w skali 3×, ponieważ ich filtry nie są obsługiwane
+  przez flutter_svg. Nie dodano bibliotek ani płatnych usług.
+
+Nie ma nowej konfiguracji klienta. Serwer wskazany przez `API_BASE_URL` musi mieć
+wdrożony backendowy Issue #9; sama obecność jego brancha na dysku nie aktualizuje
+działającej instancji. Podczas pracy lokalny Swagger na porcie 5140 nie zawierał
+tego endpointu. Taki serwer daje czytelny błąd i możliwość ponowienia zamiast zer.
+Backend pozostawiono bez zmian.
+
+Ręcznie na Samsungu po uruchomieniu backendu #9: porównaj kafelki z odpowiedzią
+API dla Całej historii i różnych lat, również podróży wieloletniej i bez dat.
+Sprawdź oba przyciski mapy, powrót do statystyk, odświeżanie po dodaniu/edycji/
+usunięciu testowej podróży, brak sieci/ponowienie, duży tekst i długie wartości.
+iOS wymaga osobnego sprawdzenia na macOS.
+
+Weryfikacja 2026-12-19: **294 testy** pełnego zestawu przeszły; po końcowym dopracowaniu
+układu i regresji usuniętego roku ponownie przeszło **10 testów ekranu**. Formatowanie
+113 plików i `flutter analyze --no-pub` poprawne. Testy obejmują kontrakt i JWT,
+pełne stronicowanie lat (205 podróży), brak lokalnego przeliczania, cache zakresów,
+zmianę konta, późne odpowiedzi, CRUD i nieaktywną zakładkę, błędy API, filtrowanie,
+nawigację na mapę oraz mały ekran z dużym tekstem. Podgląd wyglądu z lokalnymi fontami
+i fixture API sprawdzono względem Figmy; nie są to rzeczywiste statystyki użytkownika.
+
+Końcowy APK debug ARM64 zbudowano i zainstalowano na Samsungu SM-S916B przez
+`adb install -r`, bez usuwania danych. Aktualizacja: **2026-12-19 00:30:37**, pierwsza
+instalacja bez zmian: `2026-12-14 16:01:22`; uruchomienie poprawne. Na telefonie
+potwierdzono ekran, listę lat i obsługę niedostępnego endpointu/ponowienia. Działające
+API nadal nie udostępniało #9, więc weryfikacja realnych liczników i transportu na
+telefonie pozostaje po uruchomieniu odpowiedniego backendu. Nie uruchamiano Android
+Studio ani emulatora i nie modyfikowano backendu.
+
 ## Warstwa odwiedzonych państw (#15)
 
 W zakładce mapy wybierz „odwiedzone kraje”. Pomarańczowe wypełnienie oznacza kraj odwiedzony, niebieskie — wyłącznie tranzytowy, a pozostałe kraje zachowują ciemny podkład. Przycisk `?` otwiera legendę. Panel pokazuje kraje, ich status i lata wynikające z zakresów dat wybranych podróży; nie są to dokładne daty odwiedzin poszczególnych państw. Układ oparto na [makiecie państw 2:2113](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2113) i [legendzie 2:2273](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2273), z istniejącymi komponentami i lokalnymi SVG.
