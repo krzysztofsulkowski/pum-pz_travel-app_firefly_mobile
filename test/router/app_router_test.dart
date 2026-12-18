@@ -92,9 +92,14 @@ void main() {
     ]) {
       await tester.tap(find.byKey(ValueKey('tab-${destination.$1}')));
       await tester.pumpAndSettle();
-      expect(find.text(destination.$2), findsOneWidget);
+      expect(
+        destination.$1 == 'map'
+            ? find.byKey(const ValueKey('global-map-page'))
+            : find.text(destination.$2),
+        findsOneWidget,
+      );
     }
-    await tester.tap(find.byKey(const ValueKey('tab-map')));
+    await tester.tap(find.byKey(const ValueKey('tab-home')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('open-profile')));
     await tester.pumpAndSettle();
@@ -102,7 +107,9 @@ void main() {
     expect(find.byType(FireflyBottomNavigation), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Mapa podróży'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tab-map')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('global-map-page')), findsOneWidget);
     expect(
       tester
           .widget<FireflyBottomNavigation>(find.byType(FireflyBottomNavigation))

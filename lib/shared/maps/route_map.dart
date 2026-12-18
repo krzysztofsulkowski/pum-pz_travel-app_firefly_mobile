@@ -49,13 +49,14 @@ class RouteMap extends StatefulWidget {
     required this.data,
     this.height = 340,
     this.showPointNames = true,
+    this.immersive = false,
     this.surfaceBuilder,
     this.loadTimeout = const Duration(seconds: 35),
     super.key,
   });
   final RouteMapData data;
   final double height;
-  final bool showPointNames;
+  final bool showPointNames, immersive;
   final RouteMapSurfaceBuilder? surfaceBuilder;
   final Duration loadTimeout;
 
@@ -68,7 +69,7 @@ class RouteMap extends StatefulWidget {
 
 class _RouteMapState extends State<RouteMap> {
   Timer? _timer;
-  int _attempt = 0;
+  int _attempt = 0, _surfaceGeneration = 0;
   bool _ready = false, _error = false;
 
   @override
@@ -90,7 +91,7 @@ class _RouteMapState extends State<RouteMap> {
 
   void _startTimer() {
     _timer?.cancel();
-    if (widget.data.hasGeometry) {
+    if (widget.data.hasGeometry || widget.immersive) {
       final attempt = _attempt;
       _timer = Timer(widget.loadTimeout, () => _finish(attempt, error: true));
     }
@@ -112,6 +113,7 @@ class _RouteMapState extends State<RouteMap> {
   void _retry() {
     setState(() {
       _attempt++;
+      _surfaceGeneration++;
       _ready = false;
       _error = false;
     });
@@ -127,17 +129,19 @@ class _RouteMapState extends State<RouteMap> {
   @override
   Widget build(BuildContext context) {
     final attempt = _attempt;
-    final codes = widget.data.legs.map((l) => l.transportCode).toSet();
+    final controlsTop = widget.immersive
+        ? MediaQuery.viewPaddingOf(context).top + 56
+        : 8.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(widget.immersive ? 0 : 24),
           child: SizedBox(
             height: widget.height,
             child: ColoredBox(
               color: AppColors.navigation,
-              child: !widget.data.hasGeometry
+              child: !widget.data.hasGeometry && !widget.immersive
                   ? const Center(
                       child: SingleChildScrollView(
                         padding: EdgeInsets.all(24),
@@ -173,7 +177,7 @@ class _RouteMapState extends State<RouteMap> {
                       children: [
                         Positioned.fill(
                           child: KeyedSubtree(
-                            key: ValueKey((widget.data, attempt)),
+                            key: ValueKey(_surfaceGeneration),
                             child:
                                 widget.surfaceBuilder?.call(
                                   context,
@@ -183,6 +187,8 @@ class _RouteMapState extends State<RouteMap> {
                                 ) ??
                                 _NativeRouteMap(
                                   data: widget.data,
+                                  controlsTop: controlsTop,
+                                  fitPadding: widget.immersive ? 80 : 48,
                                   onReady: () => _finish(attempt, error: false),
                                   onError: () => _finish(attempt, error: true),
                                 ),
@@ -200,7 +206,7 @@ class _RouteMapState extends State<RouteMap> {
                           ),
                         Positioned(
                           left: 8,
-                          top: 8,
+                          top: controlsTop,
                           child: _mapButton(
                             Icons.refresh,
                             'Przeładuj mapę',
@@ -212,38 +218,50 @@ class _RouteMapState extends State<RouteMap> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 16,
-          runSpacing: 8,
-          children: [
-            for (final code in codes)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 20,
-                    height: 4,
-                    color: RouteTransportStyle.forCode(code).color,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(RouteTransportStyle.forCode(code).name)),
-                ],
+        if (!widget.immersive) ...[
+          const SizedBox(height: 12),
+          RouteMapLegend(data: widget.data),
+          if (widget.showPointNames && widget.data.points.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                widget.data.points
+                    .map((p) => '${p.orderIndex + 1}. ${p.name}')
+                    .join(' → '),
+                key: const ValueKey('route-map-points'),
+                style: const TextStyle(fontSize: 12),
               ),
-          ],
-        ),
-        if (widget.showPointNames && widget.data.points.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              widget.data.points
-                  .map((p) => '${p.orderIndex + 1}. ${p.name}')
-                  .join(' → '),
-              key: const ValueKey('route-map-points'),
-              style: const TextStyle(fontSize: 12),
             ),
+          const MapAttribution(),
+        ],
+      ],
+    );
+  }
+}
+
+class RouteMapLegend extends StatelessWidget {
+  const RouteMapLegend({required this.data, super.key});
+  final RouteMapData data;
+  @override
+  Widget build(BuildContext context) {
+    final codes = data.legs.map((l) => l.transportCode).toSet();
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final code in codes)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 20,
+                height: 4,
+                color: RouteTransportStyle.forCode(code).color,
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: Text(RouteTransportStyle.forCode(code).name)),
+            ],
           ),
-        const _MapAttribution(),
       ],
     );
   }
@@ -265,9 +283,12 @@ class _NativeRouteMap extends StatefulWidget {
     required this.data,
     required this.onReady,
     required this.onError,
+    required this.controlsTop,
+    required this.fitPadding,
   });
   final RouteMapData data;
   final VoidCallback onReady, onError;
+  final double controlsTop, fitPadding;
   @override
   State<_NativeRouteMap> createState() => _NativeRouteMapState();
 }
@@ -276,13 +297,56 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
   final _cancel = CancelToken();
   ml.MapLibreMapController? _controller;
   String? _style;
-  bool _drawing = false, _painted = false;
+  bool _drawing = false, _painted = false, _syncing = false;
+  int _dataRevision = 0;
+  Timer? _resizeTimer;
   Size _size = const Size(300, 340);
 
   @override
   void initState() {
     super.initState();
     _prepare();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NativeRouteMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.data, oldWidget.data)) {
+      _dataRevision++;
+      _syncData();
+    }
+  }
+
+  Future<void> _syncData() async {
+    if (!_painted || _syncing || !mounted) return;
+    _syncing = true;
+    try {
+      while (mounted) {
+        final revision = _dataRevision;
+        final data = widget.data;
+        if (!await _call(
+          (c) => c.setGeoJsonSource('firefly-route', data.routeSource),
+        )) {
+          return;
+        }
+        if (!await _call(
+          (c) => c.setGeoJsonSource('firefly-points', data.pointSource),
+        )) {
+          return;
+        }
+        if (revision != _dataRevision) continue;
+        await _fit();
+        if (!mounted) return;
+        if (revision != _dataRevision) continue;
+        setState(() {});
+        widget.onReady();
+        break;
+      }
+    } on Exception {
+      if (mounted) widget.onError();
+    } finally {
+      _syncing = false;
+    }
   }
 
   Future<void> _prepare() async {
@@ -393,11 +457,7 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
         return;
       }
       _painted = true;
-      await _fit();
-      if (mounted) {
-        setState(() {});
-        widget.onReady();
-      }
+      await _syncData();
     } on Exception {
       if (mounted) widget.onError();
     } finally {
@@ -407,14 +467,19 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
 
   Future<void> _fit() async {
     final bounds = widget.data.bounds;
-    if (bounds == null) return;
-    final center = bounds.center;
+    final center = bounds?.center ?? const RouteCoordinate(0, 0);
     await _call((c) async {
       await c.moveCamera(
         ml.CameraUpdate.newCameraPosition(
           ml.CameraPosition(
             target: ml.LatLng(center.latitude, center.longitude),
-            zoom: bounds.zoomFor(_size.width, _size.height),
+            zoom:
+                bounds?.zoomFor(
+                  _size.width,
+                  _size.height,
+                  padding: widget.fitPadding,
+                ) ??
+                0,
           ),
         ),
       );
@@ -432,6 +497,7 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
   @override
   void dispose() {
     _cancel.cancel();
+    _resizeTimer?.cancel();
     _controller = null;
     super.dispose();
   }
@@ -439,7 +505,14 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      _size = Size(constraints.maxWidth, constraints.maxHeight);
+      final size = Size(constraints.maxWidth, constraints.maxHeight);
+      if (size != _size && _painted) {
+        _resizeTimer?.cancel();
+        _resizeTimer = Timer(const Duration(milliseconds: 150), () {
+          if (mounted) _control(_fit);
+        });
+      }
+      _size = size;
       final center = widget.data.bounds?.center ?? const RouteCoordinate(0, 0);
       return _style == null
           ? const SizedBox.expand()
@@ -450,7 +523,7 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
                     styleString: _style!,
                     initialCameraPosition: ml.CameraPosition(
                       target: ml.LatLng(center.latitude, center.longitude),
-                      zoom: 2,
+                      zoom: widget.data.bounds == null ? 0 : 2,
                     ),
                     onMapCreated: (controller) {
                       if (mounted) _controller = controller;
@@ -469,7 +542,7 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
                   ),
                 ),
                 Positioned(
-                  top: 8,
+                  top: widget.controlsTop,
                   right: 8,
                   child: Column(
                     children: [
@@ -515,8 +588,8 @@ class _NativeRouteMapState extends State<_NativeRouteMap> {
   );
 }
 
-class _MapAttribution extends StatelessWidget {
-  const _MapAttribution();
+class MapAttribution extends StatelessWidget {
+  const MapAttribution({super.key});
   Future<void> _open(BuildContext context, String url) async {
     var opened = false;
     try {

@@ -30,6 +30,7 @@ GoRouter createAppRouter(
 }) {
   final profiles =
       profile ?? ProfileRepository(dio: auth.dio, session: session);
+  final tripRepository = trips ?? TripRepository(dio: auth.dio);
   String signedOutRoute() =>
       session.redirectToLogin ? AppRoutes.login : AppRoutes.onboarding;
   Uri? pendingPasswordReset;
@@ -118,9 +119,8 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (context, state) => HomePage(
-                  repository: trips ?? TripRepository(dio: auth.dio),
-                ),
+                builder: (context, state) =>
+                    HomePage(repository: tripRepository),
               ),
             ],
           ),
@@ -128,7 +128,8 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: AppRoutes.map,
-                builder: (context, state) => const MapPage(),
+                builder: (context, state) =>
+                    MapPage(repository: tripRepository, session: session),
               ),
             ],
           ),
@@ -160,21 +161,20 @@ GoRouter createAppRouter(
       ),
       GoRoute(
         path: AppRoutes.newTrip,
-        builder: (context, state) =>
-            CreateTripPage(repository: trips ?? TripRepository(dio: auth.dio)),
+        builder: (context, state) => CreateTripPage(repository: tripRepository),
       ),
       GoRoute(
         path: '/trips/:tripId/edit',
         builder: (context, state) => EditTripPage(
           tripId: state.pathParameters['tripId']!,
-          repository: trips ?? TripRepository(dio: auth.dio),
+          repository: tripRepository,
         ),
       ),
       GoRoute(
         path: '/trips/:tripId',
         builder: (context, state) => TripDetailsPage(
           tripId: state.pathParameters['tripId']!,
-          repository: trips ?? TripRepository(dio: auth.dio),
+          repository: tripRepository,
         ),
       ),
     ],

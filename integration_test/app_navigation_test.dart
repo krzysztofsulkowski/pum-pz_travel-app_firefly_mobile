@@ -126,7 +126,12 @@ void main() {
       ]) {
         await tester.tap(find.byKey(ValueKey('tab-${destination.$1}')));
         await tester.pumpAndSettle();
-        expect(find.text(destination.$2), findsOneWidget);
+        expect(
+          destination.$1 == 'map'
+              ? find.byKey(const ValueKey('global-map-page'))
+              : find.text(destination.$2),
+          findsOneWidget,
+        );
       }
       await tester.tap(find.byKey(const ValueKey('open-profile')));
       await tester.pumpAndSettle();

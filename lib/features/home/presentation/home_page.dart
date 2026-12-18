@@ -10,6 +10,7 @@ import '../../../shared/widgets/firefly_confirmation_dialog.dart';
 import '../data/trip.dart';
 import '../data/trip_repository.dart';
 import 'dashboard_controller.dart';
+import 'trip_summary_card.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({required this.repository, super.key});
@@ -364,104 +365,12 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  Widget _tile(Trip trip) => Builder(
-    builder: (tileContext) => Padding(
-      key: ValueKey('trip-${trip.id}'),
-      padding: const EdgeInsets.fromLTRB(41, 20, 41, 12),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.topCenter,
-        children: [
-          Material(
-            color: const Color(0xFF2D2D2D),
-            shape: const RoundedRectangleBorder(
-              side: BorderSide(color: Color(0xFF4A4A4A)),
-            ),
-            child: InkWell(
-              onTap: _controller.busy
-                  ? null
-                  : () => _navigate(AppRoutes.tripDetails(trip.id)),
-              onLongPress: _controller.busy
-                  ? null
-                  : () => _menu(trip, tileContext),
-              child: SizedBox(
-                width: double.infinity,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 37, 28, 12),
-                  child: Column(
-                    children: [
-                      if (trip.countries.isNotEmpty) ...[
-                        Text(
-                          trip.countries.join(', '),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: AppColors.accent,
-                            fontSize: 13,
-                            height: 14 / 13,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2.21,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      Text(
-                        trip.title,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          height: 1.2,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        trip.dateLabel,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily: 'Caveat',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          height: 1.2,
-                          color: Color(0xFF5D5D5D),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: -35,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: Image.asset(
-                  'assets/dashboard/firefly.png',
-                  width: 84,
-                  height: 70,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: -9,
-            right: -5.5,
-            child: IconButton(
-              key: ValueKey('trip-menu-${trip.id}'),
-              tooltip: 'Menu podróży: ${trip.title}',
-              onPressed: _controller.busy
-                  ? null
-                  : () => _menu(trip, tileContext),
-              icon: SvgPicture.asset(
-                'assets/dashboard/arrow.svg',
-                width: 11.5,
-                height: 7.36396,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
+  Widget _tile(Trip trip) => TripSummaryCard(
+    trip: trip,
+    enabled: !_controller.busy,
+    onTap: () => _navigate(AppRoutes.tripDetails(trip.id)),
+    onAction: (context) => _menu(trip, context),
+    actionKey: ValueKey('trip-menu-${trip.id}'),
   );
 
   Widget _notice(String text, String key) => Padding(

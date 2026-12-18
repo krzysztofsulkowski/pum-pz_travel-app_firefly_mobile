@@ -14,6 +14,7 @@ class MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final home = navigationShell.currentIndex == 0;
+    final map = navigationShell.currentIndex == 1;
     return PopScope(
       canPop: navigationShell.currentIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
@@ -21,10 +22,12 @@ class MainShell extends StatelessWidget {
       },
       child: Scaffold(
         extendBodyBehindAppBar: home,
-        appBar: FireflyHeader(
-          transparent: home,
-          onProfile: () => context.push(AppRoutes.profile),
-        ),
+        appBar: map
+            ? null
+            : FireflyHeader(
+                transparent: home,
+                onProfile: () => context.push(AppRoutes.profile),
+              ),
         body: Stack(
           children: [
             if (home)

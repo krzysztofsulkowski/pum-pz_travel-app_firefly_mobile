@@ -1,12 +1,435 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../shared/widgets/feature_placeholder.dart';
+import '../../../app/router/app_routes.dart';
+import '../../../app/theme/app_colors.dart';
+import '../../../core/session/session_controller.dart';
+import '../../../shared/maps/route_map.dart';
+import '../../../shared/maps/routing_attribution.dart';
+import '../../home/data/trip_repository.dart';
+import '../../home/presentation/trip_summary_card.dart';
+import 'global_map_controller.dart';
 
-class MapPage extends StatelessWidget {
-  const MapPage({super.key});
+class MapPage extends StatefulWidget {
+  const MapPage({
+    required this.repository,
+    required this.session,
+    this.surfaceBuilder,
+    super.key,
+  });
+  final TripRepository repository;
+  final SessionController session;
+  final RouteMapSurfaceBuilder? surfaceBuilder;
+  @override
+  State<MapPage> createState() => _MapPageState();
+}
+
+class _MapPageState extends State<MapPage> {
+  late GlobalMapController _controller;
+  double _extent = 0.55;
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  void _bind() {
+    _controller = GlobalMapController(widget.repository, widget.session)
+      ..addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return const FeaturePlaceholder(title: 'Mapa podróży');
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.setActive(TickerMode.valuesOf(context).enabled);
   }
+
+  @override
+  void didUpdateWidget(covariant MapPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.repository != oldWidget.repository ||
+        widget.session != oldWidget.session) {
+      _controller.dispose();
+      _bind();
+      _controller.setActive(TickerMode.valuesOf(context).enabled);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _help() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Mapa podróży'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Mapa pokazuje zapisane trasy i punkty wszystkich podróży. Kolory rozróżniają transport. Przesuwaj mapę palcem, użyj gestu przybliżania lub przycisków +/−. Wysuń panel, aby wybrać rok lub podróż. Filtr uwzględnia podróże przecinające wybrany rok; rekordy bez dat są widoczne w „Wszystkie”. Odświeżanie podróży pobiera zmiany z serwera, a przeładowanie mapy ponawia pobieranie podkładu.',
+            ),
+            const SizedBox(height: 12),
+            RouteMapLegend(data: _controller.selection.map),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ROZUMIEM'),
+        ),
+      ],
+    ),
+  );
+
+  void _credits() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Źródła mapy i trasy'),
+      content: const SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [MapAttribution(), RoutingAttribution()],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('ZAMKNIJ'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _layers() => Center(
+    child: Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF2D2D2D),
+        borderRadius: BorderRadius.circular(74),
+      ),
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.accent,
+                borderRadius: BorderRadius.circular(74),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: SvgPicture.asset(
+                      'assets/icons/map-layer-trips.svg',
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Flexible(
+                    child: Text(
+                      'podróże',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Color(0xFF353535),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Semantics(
+              enabled: false,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: SvgPicture.asset(
+                        'assets/icons/map-layer-countries.svg',
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    const Flexible(
+                      child: Text(
+                        'odwiedzone kraje',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.inactive,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _panel(ScrollController scroll) {
+    final c = _controller;
+    final selection = c.selection;
+    return Material(
+      color: AppColors.background,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
+      clipBehavior: Clip.antiAlias,
+      child: CustomScrollView(
+        key: const ValueKey('global-map-panel'),
+        controller: scroll,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 12, 28, 8),
+              child: Column(
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: AppColors.inactive,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  _layers(),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButton<int>(
+                          key: const ValueKey('global-map-year'),
+                          value: c.selectedYear ?? 0,
+                          isExpanded: true,
+                          underline: const SizedBox(),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 0,
+                              child: Text('Wszystkie'),
+                            ),
+                            for (final year in c.years)
+                              DropdownMenuItem(
+                                value: year,
+                                child: Text('$year'),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              c.selectYear(value == 0 ? null : value),
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('global-map-refresh'),
+                        tooltip: 'Odśwież podróże',
+                        onPressed: c.loading ? null : c.refresh,
+                        icon: const Icon(
+                          Icons.refresh,
+                          color: AppColors.accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (c.loading) ...[
+                    const LinearProgressIndicator(
+                      key: ValueKey('global-map-loading'),
+                      semanticsLabel: 'Pobieranie podróży do mapy',
+                    ),
+                    Text(
+                      'Pobrano ${c.loaded} z ${c.total} podróży',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                  if (c.error != null) ...[
+                    Text(
+                      c.error!,
+                      key: const ValueKey('global-map-error'),
+                      textAlign: TextAlign.center,
+                    ),
+                    if (c.initialized)
+                      const Text(
+                        'Widoczne są ostatnio pobrane dane.',
+                        textAlign: TextAlign.center,
+                      ),
+                    TextButton(
+                      key: const ValueKey('global-map-retry'),
+                      onPressed: c.loading ? null : c.refresh,
+                      child: const Text('Spróbuj ponownie'),
+                    ),
+                  ],
+                  if (c.initialized && selection.trips.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'Nie ma tu jeszcze żadnej podróży.',
+                        key: ValueKey('global-map-empty'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (c.initialized &&
+                      selection.trips.isNotEmpty &&
+                      selection.map.points.isEmpty &&
+                      !selection.map.hasGeometry)
+                    const Text(
+                      'Te podróże nie mają zapisanych tras ani punktów.',
+                      key: ValueKey('global-map-no-geometry'),
+                      textAlign: TextAlign.center,
+                    ),
+                  if (selection.missingGeometryCount > 0)
+                    Text(
+                      '${selection.missingGeometryCount} podróży bez poprawnej geometrii trasy. Punkty i dane pozostają dostępne.',
+                      key: const ValueKey('global-map-missing-geometry'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  RouteMapLegend(data: selection.map),
+                ],
+              ),
+            ),
+          ),
+          SliverList.builder(
+            itemCount: selection.trips.length,
+            itemBuilder: (context, index) {
+              final trip = selection.trips[index];
+              void open() {
+                context.push<bool>(AppRoutes.tripDetails(trip.id));
+              }
+
+              return TripSummaryCard(
+                key: ValueKey('global-trip-${trip.id}'),
+                trip: trip.summary,
+                onTap: open,
+                onAction: (_) => open(),
+                actionKey: ValueKey('global-trip-open-${trip.id}'),
+                actionLabel: 'Szczegóły podróży',
+              );
+            },
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Mapa podróży',
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        return ColoredBox(
+          key: const ValueKey('global-map-page'),
+          color: AppColors.navigation,
+          child: Stack(
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: constraints.maxHeight * (1 - _extent),
+                child: RouteMap(
+                  key: const ValueKey('global-map-surface'),
+                  data: _controller.selection.map,
+                  immersive: true,
+                  height: constraints.maxHeight * (1 - _extent),
+                  showPointNames: false,
+                  surfaceBuilder: widget.surfaceBuilder,
+                ),
+              ),
+              Positioned(
+                top: MediaQuery.viewPaddingOf(context).top + 8,
+                right: 12,
+                child: IconButton(
+                  tooltip: 'O mapie podróży',
+                  onPressed: _help,
+                  icon: SizedBox.square(
+                    dimension: 28,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SvgPicture.asset(
+                          'assets/dashboard/help.svg',
+                          width: 28,
+                          height: 28,
+                        ),
+                        const FittedBox(
+                          child: Text(
+                            '?',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF353535),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 8,
+                right: 44,
+                bottom: constraints.maxHeight * _extent + 4,
+                child: Material(
+                  color: AppColors.navigation,
+                  borderRadius: BorderRadius.circular(4),
+                  child: TextButton(
+                    key: const ValueKey('global-map-credits'),
+                    onPressed: _credits,
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.all(3),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors\nPowered by Geoapify · Natural Earth',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 9),
+                    ),
+                  ),
+                ),
+              ),
+              NotificationListener<DraggableScrollableNotification>(
+                onNotification: (notification) {
+                  if ((_extent - notification.extent).abs() > 0.001) {
+                    setState(() => _extent = notification.extent);
+                  }
+                  return false;
+                },
+                child: DraggableScrollableSheet(
+                  initialChildSize: 0.55,
+                  minChildSize: 0.18,
+                  maxChildSize: 0.86,
+                  builder: (context, scroll) => _panel(scroll),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }
