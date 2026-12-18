@@ -1,20 +1,13 @@
 import '../../../shared/maps/route_map_data.dart';
 import '../../home/data/trip_details.dart';
+import '../../home/data/trip_years.dart';
 
 class GlobalMapCollection {
   GlobalMapCollection(Iterable<TripDetails> trips)
     : trips = List.unmodifiable(trips) {
-    final values = <int>{};
-    for (final trip in this.trips) {
-      final start = trip.startDate ?? trip.endDate;
-      final end = trip.endDate ?? trip.startDate;
-      if (start != null && end != null) {
-        for (var year = start.year; year <= end.year; year++) {
-          values.add(year);
-        }
-      }
-    }
-    years = List.unmodifiable(values.toList()..sort((a, b) => b.compareTo(a)));
+    years = availableTripYears(
+      this.trips.map((t) => (start: t.startDate, end: t.endDate)),
+    );
   }
   final List<TripDetails> trips;
   late final List<int> years;

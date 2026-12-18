@@ -6,6 +6,8 @@ import 'trip.dart';
 import 'trip_details.dart';
 import 'trip_draft.dart';
 import 'trip_route.dart';
+import 'trip_years.dart';
+import '../../statistics/data/travel_statistics.dart';
 
 class TripRepository extends ChangeNotifier {
   TripRepository({required this.dio});
@@ -13,6 +15,69 @@ class TripRepository extends ChangeNotifier {
   bool _disposed = false;
   String? _lastChangedTripId;
   String? get lastChangedTripId => _lastChangedTripId;
+
+  Future<TravelStatistics> statistics({
+    int? year,
+    CancelToken? cancelToken,
+  }) async {
+    if (year != null && (year < 1 || year > 9999)) {
+      throw const AuthFailure('Wybierz poprawny rok.');
+    }
+    try {
+      final response = await dio.get<dynamic>(
+        'trips/statistics',
+        queryParameters: {'year': ?year},
+        cancelToken: cancelToken,
+      );
+      final data = TravelStatistics.fromJson(response.data);
+      if (data.year != year) {
+        throw const FormatException('Statistics year mismatch');
+      }
+      return data;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) {
+        throw const AuthFailure(
+          'Statystyki są obecnie niedostępne. Spróbuj ponownie później.',
+        );
+      }
+      throw AuthFailure.fromDio(error);
+    } on FormatException {
+      throw const AuthFailure(
+        'Serwer zwrócił nieprawidłowe statystyki. Spróbuj ponownie.',
+      );
+    }
+  }
+
+  Future<List<int>> statisticsYears({CancelToken? cancelToken}) async {
+    final trips = <Trip>[];
+    final ids = <String>{};
+    int? expected;
+    for (var page = 1; ; page++) {
+      final result = await list(
+        page: page,
+        pageSize: 100,
+        sortBy: 'createdat',
+        cancelToken: cancelToken,
+      );
+      expected ??= result.totalCount;
+      if (expected != result.totalCount ||
+          result.items.any((t) => !ids.add(t.id.toLowerCase()))) {
+        throw const AuthFailure(
+          'Lista podróży zmieniła się. Odśwież dostępne lata.',
+        );
+      }
+      trips.addAll(result.items);
+      if (!result.hasMore) break;
+    }
+    if (trips.length != expected) {
+      throw const AuthFailure(
+        'Lista dostępnych lat jest niepełna. Spróbuj ponownie.',
+      );
+    }
+    return availableTripYears(
+      trips.map((t) => (start: t.startDate, end: t.endDate)),
+    );
+  }
 
   void _changed([String? id]) {
     if (_disposed) return;
