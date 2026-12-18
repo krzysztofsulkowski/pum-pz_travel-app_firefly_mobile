@@ -1,16 +1,16 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../../shared/maps/routing_attribution.dart';
 import '../../auth/data/auth_repository.dart';
 import '../data/trip_repository.dart';
 import '../data/trip_route.dart';
 import 'trip_stages_controller.dart';
+import 'route_map_preview_page.dart';
 
 class TripStagesEditor extends StatelessWidget {
   const TripStagesEditor({
@@ -201,6 +201,20 @@ class TripStagesEditor extends StatelessWidget {
               Text(
                 'Odcinek ${leg.fromIndex + 1} → ${leg.toIndex + 1}: ${_distance(leg.distanceMeters)}',
               ),
+            OutlinedButton.icon(
+              key: const ValueKey('stage-show-map'),
+              onPressed: locked
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => RouteMapPreviewPage(
+                          data: preview.toMapData(controller.stops),
+                        ),
+                      ),
+                    ),
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('POKAŻ MAPĘ'),
+            ),
             if (preview.warnings.any(
               (w) => w.startsWith('SimplifiedConnection:'),
             ))
@@ -474,50 +488,4 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
         ),
     ];
   }
-}
-
-class RoutingAttribution extends StatelessWidget {
-  const RoutingAttribution({super.key});
-
-  Future<void> _open(BuildContext context, String url) async {
-    bool opened;
-    try {
-      opened = await launchUrl(
-        Uri.parse(url),
-        mode: LaunchMode.externalApplication,
-      );
-    } on PlatformException {
-      opened = false;
-    } on MissingPluginException {
-      opened = false;
-    }
-    if (opened) return;
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Otwórz w przeglądarce: $url')));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    alignment: WrapAlignment.center,
-    children: [
-      for (final entry in const {
-        'Powered by Geoapify': 'https://www.geoapify.com/',
-        '© OpenStreetMap contributors':
-            'https://www.openstreetmap.org/copyright',
-        'Made with Natural Earth': 'https://www.naturalearthdata.com/',
-      }.entries)
-        TextButton(
-          onPressed: () => _open(context, entry.value),
-          child: Text(
-            entry.key,
-            style: const TextStyle(
-              fontSize: 11,
-              decoration: TextDecoration.underline,
-            ),
-          ),
-        ),
-    ],
-  );
 }

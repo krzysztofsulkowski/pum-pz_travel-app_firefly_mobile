@@ -373,6 +373,33 @@ void main() {
     },
   );
 
+  testWidgets('map preview returns to the intact draft and allows saving', (
+    tester,
+  ) async {
+    await start(tester, draft: readyDraft());
+    await calculate(tester);
+    final previewRequests = backend.requests
+        .where((r) => r.path == 'trips/route-preview')
+        .length;
+    await tap(tester, key('stage-show-map'));
+    expect(find.text('Podgląd trasy'), findsOneWidget);
+    expect(key('route-map-empty'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(key('stage-total'), findsOneWidget);
+    expect(
+      backend.requests.where((r) => r.path == 'trips/route-preview'),
+      hasLength(previewRequests),
+    );
+    await tap(tester, key('create-trip-save'));
+    final body =
+        backend.requests.singleWhere((r) => r.path == 'trips').data as Map;
+    expect(body['stops'][0]['longitude'], berlin.longitude);
+    expect(body['stops'][1]['transportModeId'], carMode.id);
+    expect(body.containsKey('routeGeometry'), isFalse);
+    expect(find.text('Lista podróży'), findsOneWidget);
+  });
+
   testWidgets(
     'full form fits duplicate suggestions above the keyboard and saves selected coordinates',
     (tester) async {
