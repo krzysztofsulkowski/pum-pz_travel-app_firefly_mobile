@@ -277,7 +277,7 @@ void main() {
         backend.requests.where((r) => r.path == 'places/search'),
         hasLength(1),
       );
-      await tap(tester, key('suggestion-0-Berlin'));
+      await tap(tester, find.widgetWithText(TextButton, berlin.formatted));
       await tap(tester, key('stage-preview'));
       expect(key('stage-total'), findsOneWidget);
       await reveal(tester, key('stage-place-0'));
@@ -319,7 +319,13 @@ void main() {
         await tester.enterText(key('stage-place-$index'), query);
         await tester.pump(const Duration(milliseconds: 450));
         await tester.pumpAndSettle();
-        await tap(tester, key('suggestion-$index-$query'));
+        await tap(
+          tester,
+          find.widgetWithText(
+            TextButton,
+            index == 0 ? berlin.formatted : vienna.formatted,
+          ),
+        );
       }
       await tap(tester, key('stage-mode-1-car'));
       await tap(tester, key('stage-preview'));
@@ -364,6 +370,57 @@ void main() {
       expect(key('stage-place-1'), findsNothing);
       await tap(tester, key('stage-add'));
       expect(key('stage-place-2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'full form fits duplicate suggestions above the keyboard and saves selected coordinates',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final payload = jsonDecode(placesJson(vienna)) as Map;
+      final first = Map<String, dynamic>.from(payload['places'][0]);
+      first.addAll({
+        'name': 'Leśnica',
+        'formatted': 'Leśnica, Wrocław, dolnośląskie, Polska',
+        'externalPlaceId': 'one',
+      });
+      final second = Map<String, dynamic>.from(first)
+        ..addAll({
+          'formatted': 'Leśnica, powiat strzelecki, opolskie, Polska',
+          'externalPlaceId': 'two',
+          'latitude': 50.43,
+        });
+      payload['places'] = [first, second, first];
+      deps.api.dio.httpClientAdapter = backend = AuthTestBackend(
+        (request) async => request.path == 'places/search'
+            ? AuthTestBackend.json(jsonEncode(payload))
+            : routeResponse(request),
+      );
+      await start(tester, draft: readyDraft());
+      await tap(tester, key('create-trip-save'));
+      await reveal(tester, key('stage-place-1'));
+      await tester.enterText(key('stage-place-1'), 'legnica');
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      await tap(
+        tester,
+        find.widgetWithText(TextButton, second['formatted'] as String),
+      );
+      expect(tester.takeException(), isNull);
+      await tap(tester, key('stage-preview'));
+      await tap(tester, key('create-trip-save'));
+      final body =
+          backend.requests.singleWhere((r) => r.path == 'trips').data as Map;
+      expect(body['stops'][1]['externalPlaceId'], 'two');
+      expect(body['stops'][1]['latitude'], 50.43);
+      expect(find.text('Lista podróży'), findsOneWidget);
     },
   );
 

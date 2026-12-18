@@ -221,6 +221,13 @@ class TripStagesEditor extends StatelessWidget {
 
   Widget _mode(BuildContext context, TripStopDraft stop, TransportMode mode) {
     final selected = stop.transport?.id == mode.id;
+    final nativeIcon = switch (mode.code) {
+      'walk' => Icons.directions_walk_outlined,
+      'bike' => Icons.directions_bike_outlined,
+      'bus' => Icons.directions_bus_outlined,
+      'ferry' => Icons.directions_boat_outlined,
+      _ => null,
+    };
     final icon =
         {
           'car': 'car',
@@ -257,17 +264,24 @@ class TripStagesEditor extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SvgPicture.asset(
-                'assets/trips/$icon.svg',
-                width: 24,
-                height: 24,
-                colorFilter: selected
-                    ? const ColorFilter.mode(
-                        AppColors.background,
-                        BlendMode.srcIn,
-                      )
-                    : null,
-              ),
+              if (nativeIcon != null)
+                Icon(
+                  nativeIcon,
+                  size: 24,
+                  color: selected ? AppColors.background : AppColors.text,
+                )
+              else
+                SvgPicture.asset(
+                  'assets/trips/$icon.svg',
+                  width: 24,
+                  height: 24,
+                  colorFilter: selected
+                      ? const ColorFilter.mode(
+                          AppColors.background,
+                          BlendMode.srcIn,
+                        )
+                      : null,
+                ),
               const SizedBox(height: 4),
               Text(
                 mode.name,
@@ -306,6 +320,7 @@ class TripPlaceField extends StatefulWidget {
 }
 
 class _TripPlaceFieldState extends State<TripPlaceField> {
+  final _focus = FocusNode();
   late final _text = TextEditingController(
     text: widget.stop.place?.name ?? widget.stop.query,
   );
@@ -329,6 +344,7 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
     final text = query.trim();
     if (text.length < 3) return;
     _timer = Timer(const Duration(milliseconds: 450), () async {
+      if (!mounted || revision != _revision || widget.locked) return;
       _cancel = CancelToken();
       setState(() => _loading = true);
       try {
@@ -351,9 +367,11 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
 
   @override
   void dispose() {
+    _revision++;
     _timer?.cancel();
     _cancel?.cancel();
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -364,6 +382,7 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
       TextField(
         key: ValueKey('stage-place-${widget.stop.localId}'),
         controller: _text,
+        focusNode: _focus,
         enabled: !widget.locked,
         maxLength: 100,
         onChanged: _search,
@@ -382,10 +401,7 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
         ),
       ),
       if (widget.stop.place case final place?)
-        Text(
-          '${place.countryName} (${place.countryCode})',
-          style: const TextStyle(fontSize: 12),
-        ),
+        Text(place.formatted, style: const TextStyle(fontSize: 12)),
       if (_loading)
         const LinearProgressIndicator(
           semanticsLabel: 'Wyszukiwanie miejscowości',
@@ -408,15 +424,41 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
           'Brak miejscowości. Doprecyzuj nazwę.',
           style: TextStyle(fontSize: 12),
         ),
+      if (_suggestions?.isNotEmpty == true)
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: SingleChildScrollView(
+            primary: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _suggestionTiles(),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  List<Widget> _suggestionTiles() {
+    final occurrences = <Object, int>{};
+    return [
       for (final suggestion in _suggestions ?? <PlaceSuggestion>[])
         TextButton(
-          key: ValueKey('suggestion-${widget.stop.localId}-${suggestion.name}'),
+          key: ValueKey((
+            widget.stop.localId,
+            suggestion.identity,
+            occurrences.update(
+              suggestion.identity,
+              (count) => count + 1,
+              ifAbsent: () => 0,
+            ),
+          )),
           onPressed: widget.locked
               ? null
               : () {
                   _timer?.cancel();
                   _cancel?.cancel();
                   _revision++;
+                  _focus.unfocus();
                   _text.text = suggestion.name;
                   setState(() {
                     _suggestions = null;
@@ -424,15 +466,14 @@ class _TripPlaceFieldState extends State<TripPlaceField> {
                     _loading = false;
                   });
                   widget.onSelected(suggestion);
-                  FocusScope.of(context).unfocus();
                 },
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(suggestion.formatted),
           ),
         ),
-    ],
-  );
+    ];
+  }
 }
 
 class RoutingAttribution extends StatelessWidget {

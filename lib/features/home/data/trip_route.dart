@@ -13,6 +13,9 @@ class PlaceSuggestion {
   final String? externalPlaceId;
   final double latitude, longitude;
 
+  (String?, double, double, String, String) get identity =>
+      (externalPlaceId, latitude, longitude, countryCode, formatted);
+
   factory PlaceSuggestion.fromJson(dynamic value) {
     final map = _map(value);
     final lat = _number(map['latitude']), lon = _number(map['longitude']);
