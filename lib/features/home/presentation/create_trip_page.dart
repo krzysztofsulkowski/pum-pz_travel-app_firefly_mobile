@@ -9,6 +9,9 @@ import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/auth_widgets.dart';
 import '../data/trip_draft.dart';
 import '../data/trip_repository.dart';
+import '../data/trip_route.dart';
+import 'trip_stages_controller.dart';
+import 'trip_stages_editor.dart';
 
 class CreateTripPage extends StatefulWidget {
   const CreateTripPage({
@@ -33,6 +36,8 @@ class _CreateTripPageState extends State<CreateTripPage> {
   late final _description = TextEditingController(
     text: widget.initialDraft?.description,
   );
+  late final TripStagesController _stages;
+  int _step = 0;
   DateTimeRange? _range;
   bool _saving = false, _saved = false, _picking = false;
   String? _error;
@@ -41,15 +46,26 @@ class _CreateTripPageState extends State<CreateTripPage> {
   @override
   void initState() {
     super.initState();
+    _stages = TripStagesController(
+      widget.repository,
+      initialStops: widget.initialDraft?.stops ?? [],
+    );
+    _stages.addListener(_stagesChanged);
     final draft = widget.initialDraft;
     if (draft != null && draft.dateError == null) {
       _range = DateTimeRange(start: draft.startDate!, end: draft.endDate!);
     }
   }
 
+  void _stagesChanged() {
+    if (mounted) setState(() => _error = null);
+  }
+
   @override
   void dispose() {
     _cancel.cancel();
+    _stages.removeListener(_stagesChanged);
+    _stages.dispose();
     _title.dispose();
     _description.dispose();
     super.dispose();
@@ -60,6 +76,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
     description: _description.text,
     startDate: _range?.start,
     endDate: _range?.end,
+    stops: _stages.stops,
   );
 
   void _leave({bool changed = false}) {
@@ -85,8 +102,23 @@ class _CreateTripPageState extends State<CreateTripPage> {
   Future<void> _submit() async {
     if (_locked) return;
     FocusScope.of(context).unfocus();
-    if (!_form.currentState!.validate()) {
-      _reveal(_firstField);
+    if (_step == 0) {
+      if (!_form.currentState!.validate()) {
+        _reveal(_firstField);
+        return;
+      }
+      setState(() {
+        _step = 1;
+        _error = null;
+      });
+      await _stages.loadModes();
+      return;
+    }
+    final validation = TripStopDraft.validate(_stages.stops);
+    if (validation != null || _stages.preview == null) {
+      setState(
+        () => _error = validation ?? 'Oblicz trasę przed zapisaniem podróży.',
+      );
       return;
     }
     final draft = _draft;
@@ -271,7 +303,10 @@ class _CreateTripPageState extends State<CreateTripPage> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_saving && !_picking,
+    canPop: !_saving && !_picking && _step == 0,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && !_locked && _step == 1) setState(() => _step = 0);
+    },
     child: Scaffold(
       key: const ValueKey('create-trip-page'),
       extendBodyBehindAppBar: true,
@@ -282,7 +317,18 @@ class _CreateTripPageState extends State<CreateTripPage> {
         leading: IconButton(
           key: const ValueKey('create-trip-back'),
           tooltip: 'Wstecz',
-          onPressed: _locked ? null : () => _leave(),
+          onPressed: _locked
+              ? null
+              : () {
+                  if (_step == 1) {
+                    setState(() {
+                      _step = 0;
+                      _error = null;
+                    });
+                  } else {
+                    _leave();
+                  }
+                },
           icon: RotatedBox(
             quarterTurns: 2,
             child: SvgPicture.asset(
@@ -304,7 +350,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
                       builder: (context) => AlertDialog(
                         title: const Text('Nowa podróż'),
                         content: const Text(
-                          'Podaj nazwę, daty i opcjonalny opis. Dla podróży jednodniowej wybierz ten sam dzień dwukrotnie. Zapisana podróż pojawi się na liście.',
+                          'Podaj nazwę, daty i opcjonalny opis, a następnie dodaj co najmniej dwa punkty z podpowiedzi i transport dla każdego odcinka. Oblicz trasę przed zapisem. Dane pozostają zachowane przy cofaniu między krokami.',
                         ),
                         actions: [
                           TextButton(
@@ -368,109 +414,155 @@ class _CreateTripPageState extends State<CreateTripPage> {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 480),
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                52,
+                              padding: EdgeInsets.fromLTRB(
+                                _step == 0 ? 52 : 28,
                                 20,
-                                51,
+                                _step == 0 ? 51 : 28,
                                 30,
                               ),
-                              child: Form(
-                                key: _form,
-                                autovalidateMode:
-                                    AutovalidateMode.onUserInteraction,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const Text(
-                                      'Gdzie tym razem zaświeci się światło?',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: 'Caveat',
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 15,
-                                        height: 1,
-                                        color: Color(0xFF5D5D5D),
-                                      ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    'Krok ${_step + 1} z 2',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.inactive,
                                     ),
-                                    const SizedBox(height: 30),
-                                    Semantics(
-                                      header: true,
-                                      label: 'Nowa podróż',
-                                      child: const Text(
-                                        'podstawowe informacje',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: AppColors.accent,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 24),
-                                    if (_saving)
-                                      const LinearProgressIndicator(
-                                        semanticsLabel: 'Zapisywanie podróży',
-                                      ),
-                                    KeyedSubtree(
-                                      key: _firstField,
-                                      child: AuthField(
-                                        fieldKey: 'create-trip-title',
-                                        label: 'nazwa podróży',
-                                        controller: _title,
-                                        enabled: !_locked,
-                                        validator: TripDraft.validateTitle,
-                                        outlined: true,
-                                        fillColor: const Color(0xFF2D2D2D),
-                                      ),
-                                    ),
-                                    _dateField(localizedContext),
-                                    AuthField(
-                                      fieldKey: 'create-trip-description',
-                                      label: 'opis (opcjonalnie)',
-                                      labelWidget: const Text.rich(
-                                        TextSpan(
-                                          children: [
-                                            TextSpan(text: 'opis '),
-                                            TextSpan(
-                                              text: '(opcjonalnie)',
+                                  ),
+                                  const SizedBox(height: 12),
+                                  if (_step == 0)
+                                    Form(
+                                      key: _form,
+                                      autovalidateMode:
+                                          AutovalidateMode.onUserInteraction,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const Text(
+                                            'Gdzie tym razem zaświeci się światło?',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontFamily: 'Caveat',
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 15,
+                                              height: 1,
+                                              color: Color(0xFF5D5D5D),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 30),
+                                          Semantics(
+                                            header: true,
+                                            label: 'Nowa podróż',
+                                            child: const Text(
+                                              'podstawowe informacje',
+                                              textAlign: TextAlign.center,
                                               style: TextStyle(
-                                                color: Color(0xFF707070),
+                                                color: AppColors.accent,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
                                               ),
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          const SizedBox(height: 24),
+                                          if (_saving)
+                                            const LinearProgressIndicator(
+                                              semanticsLabel:
+                                                  'Zapisywanie podróży',
+                                            ),
+                                          KeyedSubtree(
+                                            key: _firstField,
+                                            child: AuthField(
+                                              fieldKey: 'create-trip-title',
+                                              label: 'nazwa podróży',
+                                              controller: _title,
+                                              enabled: !_locked,
+                                              validator:
+                                                  TripDraft.validateTitle,
+                                              outlined: true,
+                                              fillColor: const Color(
+                                                0xFF2D2D2D,
+                                              ),
+                                            ),
+                                          ),
+                                          _dateField(localizedContext),
+                                          AuthField(
+                                            fieldKey: 'create-trip-description',
+                                            label: 'opis (opcjonalnie)',
+                                            labelWidget: const Text.rich(
+                                              TextSpan(
+                                                children: [
+                                                  TextSpan(text: 'opis '),
+                                                  TextSpan(
+                                                    text: '(opcjonalnie)',
+                                                    style: TextStyle(
+                                                      color: Color(0xFF707070),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            controller: _description,
+                                            enabled: !_locked,
+                                            validator:
+                                                TripDraft.validateDescription,
+                                            outlined: true,
+                                            maxLines: 5,
+                                            keyboardType:
+                                                TextInputType.multiline,
+                                            maxLength:
+                                                TripDraft.descriptionLimit,
+                                            fillColor: const Color(0xFF2D2D2D),
+                                          ),
+                                          if (_error != null)
+                                            Padding(
+                                              key: _errorAnchor,
+                                              padding: const EdgeInsets.only(
+                                                top: 12,
+                                              ),
+                                              child: Semantics(
+                                                liveRegion: true,
+                                                child: Text(
+                                                  _error!,
+                                                  key: const ValueKey(
+                                                    'create-trip-error',
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .error,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                      controller: _description,
-                                      enabled: !_locked,
-                                      validator: TripDraft.validateDescription,
-                                      outlined: true,
-                                      maxLines: 5,
-                                      keyboardType: TextInputType.multiline,
-                                      maxLength: TripDraft.descriptionLimit,
-                                      fillColor: const Color(0xFF2D2D2D),
+                                    )
+                                  else ...[
+                                    TripStagesEditor(
+                                      controller: _stages,
+                                      locked: _locked,
                                     ),
                                     if (_error != null)
                                       Padding(
                                         key: _errorAnchor,
                                         padding: const EdgeInsets.only(top: 12),
-                                        child: Semantics(
-                                          liveRegion: true,
-                                          child: Text(
-                                            _error!,
-                                            key: const ValueKey(
-                                              'create-trip-error',
-                                            ),
-                                            style: TextStyle(
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .error,
-                                            ),
+                                        child: Text(
+                                          _error!,
+                                          key: const ValueKey(
+                                            'create-trip-error',
+                                          ),
+                                          style: TextStyle(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error,
                                           ),
                                         ),
                                       ),
                                   ],
-                                ),
+                                ],
                               ),
                             ),
                           ),
@@ -537,7 +629,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
                               color: AppColors.background,
                             ),
                           )
-                        : const Text('ZAPISZ'),
+                        : Text(_step == 0 ? 'DALEJ' : 'ZAPISZ'),
                   ),
                 ),
               ],

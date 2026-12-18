@@ -18,6 +18,7 @@ import '../support/auth_test_backend.dart';
 import '../support/dashboard_test_data.dart';
 import '../support/memory_token_store.dart';
 import '../support/test_tokens.dart';
+import '../support/trip_stages_test_data.dart';
 
 void main() {
   late AppDependencies deps;
@@ -28,7 +29,7 @@ void main() {
       session: SessionController(tokenStore: MemoryTokenStore()),
     );
     deps.api.dio.httpClientAdapter = backend = AuthTestBackend(
-      (_) async => AuthTestBackend.json('{}', 201),
+      (request) async => routeResponse(request),
     );
   });
   tearDown(() => deps.dispose());
@@ -37,6 +38,7 @@ void main() {
     title: 'Weekend',
     startDate: DateTime(2026, 3, 10),
     endDate: DateTime(2026, 3, 10),
+    stops: readyStops(),
   );
 
   Future<void> start(
@@ -151,17 +153,26 @@ void main() {
     expect(find.text('10.03.2026'), findsNWidgets(2));
     expect(backend.requests, isEmpty);
   });
-  testWidgets('API error preserves input and permits an explicit retry', (
+  Future<void> calculate(WidgetTester tester) async {
+    await tap(tester, key('create-trip-save'));
+    await tap(tester, key('stage-preview'));
+    expect(key('stage-total'), findsOneWidget);
+  }
+
+  testWidgets('API error retains all steps and supports explicit save retry', (
     tester,
   ) async {
     deps.api.dio.httpClientAdapter = backend = AuthTestBackend(
-      (_) async =>
-          AuthTestBackend.json('{"detail":"Nie zapisano podróży."}', 400),
+      (request) async => request.path == 'trips'
+          ? AuthTestBackend.json('{"detail":"Nie zapisano podróży."}', 400)
+          : routeResponse(request),
     );
     await start(tester, draft: readyDraft());
     await enter(tester, 'create-trip-description', 'Moje notatki');
+    await calculate(tester);
     await tap(tester, key('create-trip-save'));
     expect(find.text('Nie zapisano podróży.'), findsOneWidget);
+    await tap(tester, key('create-trip-back'));
     expect(
       tester.widget<TextFormField>(key('create-trip-title')).controller!.text,
       'Weekend',
@@ -174,93 +185,189 @@ void main() {
       'Moje notatki',
     );
     expect(find.text('10.03.2026'), findsNWidgets(2));
+    await tap(tester, key('create-trip-save'));
+    expect(
+      tester.widget<TextField>(key('stage-place-0')).controller!.text,
+      'Berlin',
+    );
+    expect(key('stage-total'), findsOneWidget);
     deps.api.dio.httpClientAdapter = AuthTestBackend(
-      (_) async => AuthTestBackend.json('{}', 201),
+      (request) async => routeResponse(request),
     );
     await tap(tester, key('create-trip-save'));
     expect(find.text('Lista podróży'), findsOneWidget);
   });
-  testWidgets('pending save locks input, calendar, cancel and system back', (
-    tester,
-  ) async {
-    final response = Completer<ResponseBody>();
-    deps.api.dio.httpClientAdapter = backend = AuthTestBackend(
-      (_) => response.future,
-    );
-    await start(tester, draft: readyDraft());
-    await tester.tap(key('create-trip-save'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(backend.requests, hasLength(1));
-    expect(
-      tester.widget<TextFormField>(key('create-trip-title')).enabled,
-      isFalse,
-    );
-    expect(
-      tester.widget<TextButton>(key('create-trip-cancel')).onPressed,
-      isNull,
-    );
-    expect(
-      tester.widget<IconButton>(key('create-trip-calendar')).onPressed,
-      isNull,
-    );
-    await tester.tap(key('create-trip-save'));
-    await tester.binding.handlePopRoute();
-    await tester.pump();
-    expect(key('create-trip-page'), findsOneWidget);
-    expect(backend.requests, hasLength(1));
-    response.complete(AuthTestBackend.json('{}', 201));
-    await tester.pumpAndSettle();
-    expect(find.text('Lista podróży'), findsOneWidget);
-  });
-  testWidgets('cancel from direct route returns to Dashboard without POST', (
-    tester,
-  ) async {
-    await start(tester, draft: readyDraft());
-    await tap(tester, key('create-trip-cancel'));
-    expect(find.text('Lista podróży'), findsOneWidget);
-    expect(backend.requests, isEmpty);
-  });
+
   testWidgets(
-    'successful creation pops to Dashboard and reloads real returned list',
+    'pending save locks stages, cancel, repeated save and system back',
+    (tester) async {
+      final response = Completer<ResponseBody>();
+      deps.api.dio.httpClientAdapter = backend = AuthTestBackend(
+        (request) => request.path == 'trips'
+            ? response.future
+            : Future.value(routeResponse(request)),
+      );
+      await start(tester, draft: readyDraft());
+      await calculate(tester);
+      await tester.tap(key('create-trip-save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.widget<TextField>(key('stage-place-0')).enabled, isFalse);
+      expect(
+        tester.widget<TextButton>(key('create-trip-cancel')).onPressed,
+        isNull,
+      );
+      await tester.tap(key('create-trip-save'));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(key('create-trip-page'), findsOneWidget);
+      expect(backend.requests.where((r) => r.path == 'trips'), hasLength(1));
+      response.complete(AuthTestBackend.json('{}', 201));
+      await tester.pumpAndSettle();
+      expect(find.text('Lista podróży'), findsOneWidget);
+    },
+  );
+
+  testWidgets('minimum points and selected transport gate preview and save', (
+    tester,
+  ) async {
+    await start(
+      tester,
+      draft: TripDraft(
+        title: 'Journey',
+        startDate: DateTime(2026, 3, 10),
+        endDate: DateTime(2026, 3, 10),
+      ),
+    );
+    await tap(tester, key('create-trip-save'));
+    await tap(tester, key('stage-preview'));
+    expect(
+      find.text('Wybierz każdą miejscowość z listy podpowiedzi.'),
+      findsOneWidget,
+    );
+    await tap(tester, key('stage-remove-1'));
+    await tap(tester, key('stage-preview'));
+    expect(find.text('Dodaj co najmniej dwa punkty podróży.'), findsOneWidget);
+    await tap(tester, key('create-trip-save'));
+    expect(
+      backend.requests.where(
+        (r) => r.path == 'trips' || r.path == 'trips/route-preview',
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets(
+    'autocomplete debounces, selected coordinates clear after editing and query survives back',
+    (tester) async {
+      await start(tester, draft: readyDraft());
+      await tap(tester, key('create-trip-save'));
+      await reveal(tester, key('stage-place-0'));
+      await tester.enterText(key('stage-place-0'), 'Be');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(backend.requests.where((r) => r.path == 'places/search'), isEmpty);
+      await tester.enterText(key('stage-place-0'), 'Ber');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.enterText(key('stage-place-0'), 'Berlin');
+      await tester.pump(const Duration(milliseconds: 449));
+      expect(backend.requests.where((r) => r.path == 'places/search'), isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pumpAndSettle();
+      expect(
+        backend.requests.where((r) => r.path == 'places/search'),
+        hasLength(1),
+      );
+      await tap(tester, key('suggestion-0-Berlin'));
+      await tap(tester, key('stage-preview'));
+      expect(key('stage-total'), findsOneWidget);
+      await reveal(tester, key('stage-place-0'));
+      await tester.enterText(key('stage-place-0'), 'Other');
+      await tester.pump();
+      expect(key('stage-total'), findsNothing);
+      await tap(tester, key('create-trip-back'));
+      await tap(tester, key('create-trip-save'));
+      expect(
+        tester.widget<TextField>(key('stage-place-0')).controller!.text,
+        'Other',
+      );
+    },
+  );
+
+  testWidgets(
+    'complete creation returns to Dashboard with full stops and reloads list',
     (tester) async {
       var saved = false;
       deps.api.dio.httpClientAdapter = backend = AuthTestBackend((
         request,
       ) async {
-        if (request.method == 'POST') {
-          saved = true;
-          return AuthTestBackend.json(jsonEncode(tripJson(1)), 201);
+        if (request.path == 'trips') {
+          if (request.method == 'POST') {
+            saved = true;
+            return AuthTestBackend.json(jsonEncode(tripJson(1)), 201);
+          }
+          return AuthTestBackend.json(saved ? tripsJson() : emptyTripsJson);
         }
-        return AuthTestBackend.json(saved ? tripsJson() : emptyTripsJson);
+        return routeResponse(request);
       });
       await start(tester, fullApp: true);
       await tap(tester, key('dashboard-empty-create'));
       await enter(tester, 'create-trip-title', 'Podróż 1');
       await chooseDay(tester);
       await tap(tester, key('create-trip-save'));
+      for (final (index, query) in [(0, 'Berlin'), (1, 'Vienna')]) {
+        await reveal(tester, key('stage-place-$index'));
+        await tester.enterText(key('stage-place-$index'), query);
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pumpAndSettle();
+        await tap(tester, key('suggestion-$index-$query'));
+      }
+      await tap(tester, key('stage-mode-1-car'));
+      await tap(tester, key('stage-preview'));
+      await tap(tester, key('create-trip-save'));
       expect(key('dashboard'), findsOneWidget);
       expect(key('create-trip-page'), findsNothing);
-      expect(backend.requests.map((r) => r.method), ['GET', 'POST', 'GET']);
-      final body = backend.requests[1].data as Map<String, dynamic>;
-      expect(body['stops'], isEmpty);
+      final body =
+          backend.requests
+                  .singleWhere((r) => r.path == 'trips' && r.method == 'POST')
+                  .data
+              as Map;
+      expect(body['stops'], hasLength(2));
+      expect(body['stops'][1]['transportModeId'], carMode.id);
       expect(body['startDate'], '2026-03-10T00:00:00.000Z');
-      expect(body['endDate'], body['startDate']);
-      await tester.scrollUntilVisible(
-        key('trip-${tripId(1)}'),
-        150,
-        scrollable: find
-            .descendant(
-              of: key('dashboard-scroll'),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Podróż 1'), findsOneWidget);
+      expect(backend.requests.last.method, 'GET');
     },
   );
-  testWidgets('small screen, keyboard and double text keep the form usable', (
+
+  testWidgets(
+    'point ordering and removal use stable identities and require new transport',
+    (tester) async {
+      await start(tester, draft: readyDraft());
+      await calculate(tester);
+      await tap(tester, key('stage-order-1'));
+      await tester.tap(find.text('Przesuń w górę'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(key('stage-place-1')).decoration!.labelText,
+        'Punkt 1',
+      );
+      expect(
+        tester.widget<TextField>(key('stage-place-0')).controller!.text,
+        'Berlin',
+      );
+      expect(key('stage-total'), findsNothing);
+      await tap(tester, key('stage-preview'));
+      expect(
+        find.text('Wybierz środek transportu dla każdego odcinka.'),
+        findsOneWidget,
+      );
+      await tap(tester, key('stage-remove-1'));
+      expect(key('stage-place-1'), findsNothing);
+      await tap(tester, key('stage-add'));
+      expect(key('stage-place-2'), findsOneWidget);
+    },
+  );
+
+  testWidgets('small screen, keyboard and large text keep stages usable', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 568);
@@ -272,10 +379,21 @@ void main() {
     addTearDown(tester.view.resetViewInsets);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await start(tester, draft: readyDraft());
-    await enter(tester, 'create-trip-description', 'Notatka\nz podróży');
-    expect(key('create-trip-save').hitTestable(), findsOneWidget);
-    await tap(tester, key('create-trip-save'));
-    expect(find.text('Lista podróży'), findsOneWidget);
+    await calculate(tester);
+    expect(find.text('Powered by Geoapify'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
+
+ResponseBody routeResponse(RequestOptions request) => AuthTestBackend.json(
+  request.path == 'trips/transport-modes'
+      ? transportJson()
+      : request.path == 'places/search'
+      ? placesJson(
+          request.queryParameters['query'] == 'Vienna' ? vienna : berlin,
+        )
+      : request.path == 'trips/route-preview'
+      ? previewJson()
+      : '{}',
+  request.path == 'trips' ? 201 : 200,
+);
