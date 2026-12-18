@@ -33,6 +33,7 @@ flutter:
     - assets/auth/
     - assets/dashboard/
     - assets/trips/
+    - assets/maps/
     - assets/onboarding/
     - assets/onboarding/map/
   fonts:
