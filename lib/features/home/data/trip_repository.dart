@@ -127,6 +127,27 @@ class TripRepository {
     }
   }
 
+  Future<void> update(
+    String id,
+    TripDraft draft, {
+    CancelToken? cancelToken,
+  }) async {
+    if (!Trip.isValidId(id)) throw const TripNotFoundFailure();
+    final error = draft.editValidationError;
+    if (error != null) throw AuthFailure(error);
+    try {
+      await dio.put<void>(
+        'trips/$id',
+        data: draft.toJson(),
+        cancelToken: cancelToken,
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) throw const TripNotFoundFailure();
+      throw AuthFailure.fromDio(error);
+    }
+  }
+
   Future<TripPage> list({int page = 1, CancelToken? cancelToken}) async {
     try {
       final response = await dio.get<dynamic>(

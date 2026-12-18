@@ -9,7 +9,8 @@ class TripStagesController extends ChangeNotifier {
   TripStagesController(
     this.repository, {
     List<TripStopDraft> initialStops = const [],
-  }) : _stops = initialStops.isEmpty
+    this.allowEmpty = false,
+  }) : _stops = initialStops.isEmpty && !allowEmpty
            ? [const TripStopDraft(localId: 0), const TripStopDraft(localId: 1)]
            : List.of(initialStops) {
     _nextId = _stops.fold(
@@ -19,6 +20,7 @@ class TripStagesController extends ChangeNotifier {
   }
 
   final TripRepository repository;
+  final bool allowEmpty;
   List<TripStopDraft> _stops;
   List<TripStopDraft> get stops => List.unmodifiable(_stops);
   List<TransportMode> modes = [];
@@ -49,13 +51,11 @@ class TripStagesController extends ChangeNotifier {
       _loaded = true;
       _stops = [
         for (final stop in _stops)
-          TripStopDraft(
-            localId: stop.localId,
-            place: stop.place,
-            query: stop.query,
-            transport: modes.any((m) => m.id == stop.transport?.id)
-                ? stop.transport
-                : null,
+          stop.copyWith(
+            transport: modes
+                .where((m) => m.id == stop.transport?.id)
+                .firstOrNull,
+            clearTransport: !modes.any((m) => m.id == stop.transport?.id),
           ),
       ];
     } on AuthFailure catch (failure) {
@@ -81,10 +81,9 @@ class TripStagesController extends ChangeNotifier {
     _stops = [
       for (final stop in _stops)
         if (stop.localId == id)
-          TripStopDraft(
-            localId: id,
+          stop.copyWith(
             place: place,
-            transport: stop.transport,
+            clearPlace: place == null,
             query: query ?? place?.name ?? stop.query,
           )
         else
@@ -97,15 +96,7 @@ class TripStagesController extends ChangeNotifier {
     if (!modes.any((m) => m.id == mode.id)) return;
     _stops = [
       for (final stop in _stops)
-        if (stop.localId == id)
-          TripStopDraft(
-            localId: id,
-            place: stop.place,
-            transport: mode,
-            query: stop.query,
-          )
-        else
-          stop,
+        if (stop.localId == id) stop.copyWith(transport: mode) else stop,
     ];
     _changed();
   }
@@ -124,13 +115,13 @@ class TripStagesController extends ChangeNotifier {
     change();
     _stops = [
       for (var i = 0; i < _stops.length; i++)
-        TripStopDraft(
-          localId: _stops[i].localId,
-          place: _stops[i].place,
-          query: _stops[i].query,
+        _stops[i].copyWith(
           transport: i == 0
               ? null
               : incoming['${_stops[i - 1].localId}:${_stops[i].localId}'],
+          clearTransport:
+              i == 0 ||
+              incoming['${_stops[i - 1].localId}:${_stops[i].localId}'] == null,
         ),
     ];
     _changed();

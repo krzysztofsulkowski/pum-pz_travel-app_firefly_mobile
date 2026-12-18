@@ -1,4 +1,5 @@
 import '../../../shared/maps/route_map_data.dart';
+import 'trip_details.dart';
 
 class PlaceSuggestion {
   const PlaceSuggestion({
@@ -75,27 +76,96 @@ class TripStopDraft {
     this.place,
     this.transport,
     this.query = '',
+    this.original,
   });
   final int localId;
   final String query;
   final PlaceSuggestion? place;
   final TransportMode? transport;
+  final TripStopDetails? original;
+
+  factory TripStopDraft.fromDetails(TripStopDetails stop, int localId) =>
+      TripStopDraft(
+        localId: localId,
+        original: stop,
+        query: stop.name,
+        place: PlaceSuggestion(
+          name: stop.name,
+          formatted: stop.locationName ?? stop.name,
+          latitude: stop.latitude,
+          longitude: stop.longitude,
+          countryCode: stop.countryCode ?? '',
+          countryName: stop.countryName ?? '',
+          externalPlaceId: stop.externalPlaceId,
+        ),
+        transport: stop.transportModeId == null
+            ? null
+            : TransportMode(
+                id: stop.transportModeId!,
+                code: stop.transportModeCode ?? 'other',
+                name: stop.transportModeName ?? 'Inny',
+              ),
+      );
+
+  TripStopDraft copyWith({
+    PlaceSuggestion? place,
+    bool clearPlace = false,
+    TransportMode? transport,
+    bool clearTransport = false,
+    String? query,
+  }) => TripStopDraft(
+    localId: localId,
+    original: original,
+    query: query ?? this.query,
+    place: clearPlace ? null : place ?? this.place,
+    transport: clearTransport ? null : transport ?? this.transport,
+  );
 
   Map<String, dynamic> toJson({required bool first}) {
     final location = place!;
+    final saved = original;
+    final unchanged =
+        saved != null &&
+        saved.name == location.name &&
+        saved.latitude == location.latitude &&
+        saved.longitude == location.longitude &&
+        saved.externalPlaceId == location.externalPlaceId &&
+        (saved.locationName ?? saved.name) == location.formatted;
     return {
+      if (saved != null) 'id': saved.id,
       'name': location.name,
-      'locationName': location.formatted.length > 250
+      'locationName': unchanged
+          ? saved.locationName
+          : location.formatted.length > 250
           ? location.formatted.substring(0, 250)
           : location.formatted,
       'latitude': location.latitude,
       'longitude': location.longitude,
       'externalPlaceId': location.externalPlaceId,
       'transportModeId': first ? null : transport!.id,
+      if (saved != null) ...{
+        'description': saved.description,
+        'arrivalDate': saved.arrivalDate?.toIso8601String(),
+        'departureDate': saved.departureDate?.toIso8601String(),
+        'countryCode': unchanged
+            ? saved.countryCode
+            : location.countryCode.isEmpty
+            ? null
+            : location.countryCode,
+        'countryName': unchanged
+            ? saved.countryName
+            : location.countryName.isEmpty
+            ? null
+            : location.countryName,
+      },
     };
   }
 
-  static String? validate(List<TripStopDraft> stops) {
+  static String? validate(
+    List<TripStopDraft> stops, {
+    bool allowEmpty = false,
+  }) {
+    if (allowEmpty && stops.isEmpty) return null;
     if (stops.length < 2) return 'Dodaj co najmniej dwa punkty podróży.';
     if (stops.length > 50) return 'Podróż może mieć maksymalnie 50 punktów.';
     if (stops.any((s) => s.place == null)) {

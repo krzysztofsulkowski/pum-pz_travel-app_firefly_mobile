@@ -1,4 +1,5 @@
 import 'trip_route.dart';
+import 'trip_details.dart';
 
 class TripDraft {
   TripDraft({
@@ -17,6 +18,17 @@ class TripDraft {
   final List<TripStopDraft> stops;
   static const titleLimit = 150, descriptionLimit = 2000;
 
+  factory TripDraft.fromDetails(TripDetails trip) => TripDraft(
+    title: trip.title,
+    description: trip.description,
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    stops: [
+      for (var i = 0; i < trip.stops.length; i++)
+        TripStopDraft.fromDetails(trip.stops[i], i),
+    ],
+  );
+
   static DateTime? calendarDate(DateTime? date) =>
       date == null ? null : DateTime.utc(date.year, date.month, date.day);
 
@@ -34,16 +46,15 @@ class TripDraft {
       ? 'Opis może mieć maksymalnie 2000 znaków.'
       : null;
 
-  String? get dateError {
+  String? get dateError => validateDates();
+
+  String? validateDates({bool allowMissing = false}) {
     final start = startDate, end = endDate;
-    if (start == null || end == null) {
-      return 'Wybierz datę rozpoczęcia i zakończenia.';
-    }
-    if (start.year < 1 ||
-        start.year > 9999 ||
-        end.year < 1 ||
-        end.year > 9999) {
+    if ([start, end].any((d) => d != null && (d.year < 1 || d.year > 9999))) {
       return 'Wybierz daty z zakresu 1–9999.';
+    }
+    if (start == null || end == null) {
+      return allowMissing ? null : 'Wybierz datę rozpoczęcia i zakończenia.';
     }
     if (end.isBefore(start)) {
       return 'Data zakończenia nie może poprzedzać rozpoczęcia.';
@@ -53,6 +64,12 @@ class TripDraft {
 
   String? get validationError =>
       validateTitle(title) ?? validateDescription(description) ?? dateError;
+
+  String? get editValidationError =>
+      validateTitle(title) ??
+      validateDescription(description) ??
+      validateDates(allowMissing: true) ??
+      TripStopDraft.validate(stops, allowEmpty: true);
 
   Map<String, dynamic> toJson() {
     final note = description?.trim();
