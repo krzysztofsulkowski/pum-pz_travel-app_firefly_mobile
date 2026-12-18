@@ -101,6 +101,16 @@ Kontrakty zweryfikowano 2026-12-18 w backendzie
 - Wyszukiwanie startuje od 3 znaków, po 450 ms bez wpisywania; maksymalnie 100 znaków.
   Stare zapytania są anulowane, a spóźnione odpowiedzi ignorowane. Brak wyników,
   błędy API i możliwość jawnego ponowienia są widoczne w formularzu.
+- Miejscowości o identycznych nazwach pozostają osobnymi wynikami. Klucze sugestii
+  uwzględniają `externalPlaceId`, współrzędne, kod kraju, pełną lokalizację oraz
+  numer wystąpienia identycznego wyniku; nie zależą wyłącznie od nazwy ani indeksu listy.
+  Pełne `formatted` jest widoczne zarówno na liście, jak i po wyborze miejscowości.
+  Lista podpowiedzi przewija się we własnym obszarze (maks. 240 px), także nad klawiaturą.
+- Pole zachowuje kontroler i focus podczas zmiany kolejności punktu. Usunięcie pola
+  zwalnia kontroler/focus, anuluje debounce i żądanie; spóźniona odpowiedź nie odtwarza usuniętego pola.
+- Osobne ikony mają wszystkie aktualne kody transportu backendu:
+  `car`, `walk`, `bike`, `bus`, `train`, `plane`, `ferry`, `other`.
+  Dodatkowe symbole pochodzą z już używanej lokalnej biblioteki Material, bez nowych zależności.
 - Punkty można dodać, usunąć oraz przesunąć w górę/dół przez uchwyt kolejności.
   Zmiana kolejności lub usunięcie resetuje transport tylko dla zmienionych połączeń
   i unieważnia podgląd. Trzeba wybrać transport dla nowych odcinków i obliczyć trasę ponownie.
