@@ -1,3 +1,5 @@
+import '../../../shared/maps/route_map_data.dart';
+
 class PlaceSuggestion {
   const PlaceSuggestion({
     required this.name,
@@ -111,9 +113,17 @@ class TripStopDraft {
 }
 
 class RouteLegPreview {
-  const RouteLegPreview(this.fromIndex, this.toIndex, this.distanceMeters);
+  const RouteLegPreview(
+    this.fromIndex,
+    this.toIndex,
+    this.distanceMeters, {
+    this.transportModeCode = 'other',
+    this.geometry,
+  });
   final int fromIndex, toIndex;
   final double distanceMeters;
+  final String transportModeCode;
+  final RouteLineGeometry? geometry;
 }
 
 class TripRoutePreview {
@@ -122,11 +132,37 @@ class TripRoutePreview {
     required this.legs,
     required this.warnings,
     required this.attribution,
+    this.routeGeometry,
   });
   final double distanceMeters;
   final List<RouteLegPreview> legs;
   final List<String> warnings;
   final String attribution;
+  final RouteGeometryCollection? routeGeometry;
+
+  RouteMapData toMapData(List<TripStopDraft> stops) => RouteMapData(
+    legs:
+        routeGeometry?.legs ??
+        [
+          for (final leg in legs)
+            if (leg.geometry != null)
+              RouteMapLeg(
+                fromIndex: leg.fromIndex,
+                toIndex: leg.toIndex,
+                transportCode: leg.transportModeCode,
+                geometry: leg.geometry!,
+              ),
+        ],
+    points: [
+      for (var i = 0; i < stops.length; i++)
+        if (stops[i].place case final place?)
+          RouteMapPoint(
+            position: RouteCoordinate(place.longitude, place.latitude),
+            name: place.name,
+            orderIndex: i,
+          ),
+    ],
+  );
 
   factory TripRoutePreview.fromJson(dynamic value, {required int stopCount}) {
     final map = _map(value);
@@ -152,14 +188,29 @@ class TripRoutePreview {
           i,
           i + 1,
           _number(leg['distanceMeters'], positive: true),
+          transportModeCode: leg['transportModeCode'] == null
+              ? 'other'
+              : _text(leg['transportModeCode']),
+          geometry: leg['geometry'] == null
+              ? null
+              : RouteLineGeometry.fromJson(leg['geometry']),
         ),
       );
+    }
+    final rawGeometry = map['routeGeometry'];
+    final geometry = rawGeometry == null || rawGeometry == ''
+        ? null
+        : RouteGeometryCollection.fromJson(rawGeometry);
+    if (geometry != null &&
+        geometry.legs.any((leg) => leg.toIndex >= stopCount)) {
+      throw const FormatException('Route geometry references an unknown stop');
     }
     return TripRoutePreview(
       distanceMeters: _number(map['totalDistanceMeters'], positive: true),
       legs: List.unmodifiable(legs),
       warnings: List<String>.from(warnings),
       attribution: _text(map['attribution']),
+      routeGeometry: geometry,
     );
   }
 }
