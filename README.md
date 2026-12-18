@@ -28,6 +28,24 @@ android --no-metrics sdk install ndk/28.2.13676358
 android --no-metrics sdk install platforms/android-36
 ```
 
+## Globalna mapa użytkownika (#14)
+
+Zakładka mapy pokazuje zapisane trasy i punkty wszystkich podróży. Współdzielony `RouteMap` wykorzystuje dotychczasowe MapLibre/OpenFreeMap, kolory transportu, gesty, dopasowanie i obsługę błędów. Zmiana filtra aktualizuje źródła GeoJSON bez ponownego tworzenia natywnej mapy. Przesuwany panel listy zmienia dostępny obszar mapy; pomoc zawiera legendę. Układ i dwie małe ikony pochodzą z [makiety 2:2391](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2391). Karty podróży są współdzielone z Dashboardem i otwierają istniejące szczegóły.
+
+- Kontrakt potwierdzono na backendowym `ksulkowski/feat/8-routing-country-detection` (`71dcd22`). Autoryzowane `GET /api/trips?page=N&pageSize=100&sortBy=createdat&sortDirection=desc` jest pobierane do końca stronicowania. Lista nie zawiera geometrii: szczegóły pobiera `GET /api/trips/{tripId}`, maksymalnie trzema równoczesnymi żądaniami. Nie zmieniono backendu ani kontraktów.
+- Dynamiczne lata wynikają z dat podróży. Zakres obejmujący kilka lat pojawia się w każdym z nich; jedna dostępna data określa rok. Rekordy bez dat są widoczne wyłącznie przy „Wszystkie”. Zmiana roku korzysta z danych w pamięci, bez żądań API.
+- Cache szczegółów porównuje `updatedAt`; brak wersji wymusza ponowne pobranie przy odświeżaniu. Udane tworzenie, edycja i usuwanie unieważniają dane mapy, a edycja usuwa także cache zmienionego ID. Nieaktywna zakładka odświeża się po otwarciu. Odnowienie JWT zachowuje cache; wylogowanie lub nowe logowanie usuwa dane poprzedniej sesji. Zmiany z innego urządzenia wymagają przycisku odświeżenia.
+- Snapshot jest publikowany dopiero po pobraniu całej spójnej listy i szczegółów. Błąd pozostawia poprzedni kompletny widok z komunikatem i możliwością ponowienia. Żądania są anulowane po zamknięciu, zmianie konta lub unieważnieniu danych; późne odpowiedzi są ignorowane. Obsłużono ładowanie, postęp, pustą listę i brak wyników roku.
+- Mobilka zachowuje geometrię otrzymaną z API; nie geokoduje, nie wyznacza tras i nie przelicza dystansów. Identyfikatory feature'ów zawierają ID podróży oraz punktu lub odcinka, więc powtarzające się nazwy i współrzędne pozostają odrębnymi punktami. Brak lub błędna geometria nie ukrywa poprawnych punktów, a panel pokazuje ostrzeżenie.
+- Atrybucje dostawców są stale widoczne nad panelem; ich przycisk otwiera pełne odnośniki MapLibre/OpenFreeMap, OpenMapTiles, OpenStreetMap, Geoapify i Natural Earth. Pozostawiono natywną atrybucję SDK. Cache danych podróży jest odrębny od cache kafelków SDK; nie dodano pobierania map offline. Obowiązują opisane w #13 ograniczenia obsługi błędów pojedynczych kafelków.
+- Model wyboru udostępnia scalone kraje ISO z rozróżnieniem odwiedzone/tranzytowe do przyszłego #15. Kontrolka krajów pozostaje nieaktywna; nie dodano kolorowania państw. Brak nowych zależności, kluczy API lub ustawień środowiska.
+
+Weryfikacja 2026-12-18: pełny zestaw **259 testów** przeszedł, a po końcowym dopracowaniu panelu i ikon ponownie przeszło **9 testów ekranu mapy**. Testy obejmują stronicowanie 205 rekordów, limit trzech żądań, cache i lata, zakresy między latami, identyczne punkty, błędy i anulowanie, zmianę konta, CRUD oraz nieaktywną zakładkę. Widgety sprawdzają zachowanie powierzchni mapy podczas filtrowania, panel, atrybucję, nawigację, mały ekran i duży tekst. Natywny renderer jest zastępowany w testach; testy nie zmieniają rzeczywistych podróży. `flutter analyze --no-pub` bez uwag; sformatowano 101 plików.
+
+APK debug ARM64 zbudowano i zainstalowano na Samsungu SM-S916B przez `adb install -r`; uruchomienie zwróciło `Status: ok`. Aktualizacja: `2026-12-18 19:31:18`, pierwsza instalacja bez zmian: `2026-12-14 16:01:22`. Dane aplikacji zachowano, ustawiono USB `adb reverse tcp:5140 tcp:5140`. Telefon był zablokowany, więc ręczna weryfikacja natywnej mapy wymaga odblokowania urządzenia.
+
+Ręcznie: otwórz zakładkę mapy i sprawdź wszystkie trasy, numery punktów, kolory, legendę, gesty i dopasowanie podczas przesuwania panelu. Przełącz „Wszystkie”/rok, także dla podróży obejmującej dwa lata. Otwórz szczegóły z karty. Sprawdź odświeżanie po dodaniu, edycji i usunięciu testowej podróży, brak sieci/ponowienie, pustą listę oraz odnośniki atrybucji przy zwiniętym panelu. Podkład wymaga internetu na telefonie, a API uruchomionego backendu. iOS wymaga osobnego sprawdzenia na macOS.
+
 ## Edycja zapisanej podróży (#11)
 
 Wybierz „edytuj podróż” z menu Dashboardu albo przycisk edycji w szczegółach. Trasa `/trips/:tripId/edit` pobiera aktualne `TripDetails` przez GET i przekazuje je do wspólnego formularza `CreateTripPage(editingTrip: ...)`. Formularz ma te same dwa kroki, komponenty i lokalne zasoby co tworzenie: informacje podstawowe → punkty i transport. Nie dodano bibliotek ani ustawień API.
