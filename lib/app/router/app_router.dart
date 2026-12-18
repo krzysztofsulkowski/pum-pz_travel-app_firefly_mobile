@@ -13,6 +13,7 @@ import '../../features/home/presentation/edit_trip_page.dart';
 import '../../features/home/presentation/trip_details_page.dart';
 import '../../features/home/presentation/main_shell.dart';
 import '../../features/map/presentation/map_page.dart';
+import '../../features/map/data/global_map_request.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/profile/data/profile_repository.dart';
 import '../../features/profile/data/profile_image_picker.dart';
@@ -128,8 +129,13 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: AppRoutes.map,
-                builder: (context, state) =>
-                    MapPage(repository: tripRepository, session: session),
+                builder: (context, state) => MapPage(
+                  repository: tripRepository,
+                  session: session,
+                  request: state.extra is GlobalMapRequest
+                      ? state.extra as GlobalMapRequest
+                      : null,
+                ),
               ),
             ],
           ),
@@ -145,7 +151,10 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: AppRoutes.statistics,
-                builder: (context, state) => const StatisticsPage(),
+                builder: (context, state) => StatisticsPage(
+                  repository: tripRepository,
+                  session: session,
+                ),
               ),
             ],
           ),

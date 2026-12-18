@@ -24,6 +24,8 @@ class GlobalMapController extends ChangeNotifier {
   GlobalMapCollection _collection = GlobalMapCollection([]);
   late GlobalMapSelection selection = _collection.select(null);
   List<int> get years => _collection.years;
+  bool get hasCurrentData =>
+      initialized && !loading && !_dirty && error == null;
   int? selectedYear;
   int loaded = 0, total = 0;
   bool loading = false,

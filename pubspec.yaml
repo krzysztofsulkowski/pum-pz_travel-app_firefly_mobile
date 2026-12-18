@@ -34,6 +34,7 @@ flutter:
     - assets/dashboard/
     - assets/trips/
     - assets/maps/
+    - assets/statistics/
     - assets/onboarding/
     - assets/onboarding/map/
   fonts:

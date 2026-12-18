@@ -11,6 +11,7 @@ import 'package:firefly_mobile/core/session/session_controller.dart';
 import 'package:firefly_mobile/features/home/data/trip_details.dart';
 import 'package:firefly_mobile/features/home/data/trip_draft.dart';
 import 'package:firefly_mobile/features/map/presentation/map_page.dart';
+import 'package:firefly_mobile/features/map/data/global_map_request.dart';
 import 'package:firefly_mobile/shared/maps/route_map.dart';
 import 'package:firefly_mobile/shared/maps/country_boundaries.dart';
 import 'package:firefly_mobile/shared/maps/route_map_data.dart';
@@ -96,6 +97,7 @@ void main() {
   Future<void> start(
     WidgetTester tester, {
     CountryBoundariesLoader? loadBoundaries,
+    GlobalMapRequest? request,
   }) async {
     final router = GoRouter(
       initialLocation: AppRoutes.map,
@@ -106,6 +108,9 @@ void main() {
             body: MapPage(
               repository: deps.trips,
               session: deps.session,
+              request: state.extra is GlobalMapRequest
+                  ? state.extra as GlobalMapRequest
+                  : request,
               loadBoundaries:
                   loadBoundaries ??
                   () async => CountryBoundaries.fromJson(boundaryFixture()),
@@ -389,6 +394,37 @@ void main() {
       expect(backend.requests, hasLength(count));
       expect(mounts, created);
       expect(find.textContaining('OpenFreeMap ·'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'statistics navigation applies year and countries after data loads, including repeated requests',
+    (tester) async {
+      await start(
+        tester,
+        request: GlobalMapRequest(countries: true, year: 2025),
+      );
+      expect(map(tester).showCountries, isTrue);
+      expect(map(tester).data.points.first.tripId, tripId(2));
+      await year(tester, '2026');
+      final router = GoRouter.of(tester.element(key('global-map-page')));
+      router.go('/map', extra: GlobalMapRequest(countries: false, year: 2025));
+      await tester.pumpAndSettle();
+      expect(map(tester).showCountries, isFalse);
+      expect(map(tester).data.points.first.tripId, tripId(2));
+      expect(mounts, 1);
+    },
+  );
+
+  testWidgets(
+    'navigation to a removed year falls back to all available trips',
+    (tester) async {
+      await start(
+        tester,
+        request: GlobalMapRequest(countries: false, year: 1900),
+      );
+      expect(map(tester).data.points, hasLength(6));
       expect(tester.takeException(), isNull);
     },
   );

@@ -10,6 +10,7 @@ import '../../../shared/maps/routing_attribution.dart';
 import '../../../shared/maps/country_boundaries.dart';
 import '../../home/data/trip_details.dart';
 import '../data/global_map_data.dart';
+import '../data/global_map_request.dart';
 import '../../home/data/trip_repository.dart';
 import '../../home/presentation/trip_summary_card.dart';
 import 'global_map_controller.dart';
@@ -21,12 +22,14 @@ class MapPage extends StatefulWidget {
     required this.session,
     this.surfaceBuilder,
     this.loadBoundaries = CountryBoundaries.load,
+    this.request,
     super.key,
   });
   final TripRepository repository;
   final SessionController session;
   final RouteMapSurfaceBuilder? surfaceBuilder;
   final CountryBoundariesLoader loadBoundaries;
+  final GlobalMapRequest? request;
   @override
   State<MapPage> createState() => _MapPageState();
 }
@@ -40,6 +43,15 @@ class _MapPageState extends State<MapPage> {
   int _boundaryGeneration = 0;
   GlobalMapSelection? _overlaySelection;
   CountryOverlayData? _overlay;
+  GlobalMapRequest? _pendingRequest;
+
+  void _applyRequest() {
+    final request = _pendingRequest;
+    if (request == null || !_controller.hasCurrentData) return;
+    _pendingRequest = null;
+    final year = _controller.years.contains(request.year) ? request.year : null;
+    _controller.selectYear(year);
+  }
 
   CountryOverlayData? get _countryOverlay {
     if (_boundaries == null) return null;
@@ -92,6 +104,9 @@ class _MapPageState extends State<MapPage> {
   void initState() {
     super.initState();
     _bind();
+    _pendingRequest = widget.request;
+    _countries = widget.request?.countries ?? false;
+    if (_countries) _loadBoundaries();
   }
 
   void _bind() {
@@ -100,6 +115,7 @@ class _MapPageState extends State<MapPage> {
   }
 
   void _changed() {
+    _applyRequest();
     if (mounted) setState(() {});
   }
 
@@ -125,6 +141,12 @@ class _MapPageState extends State<MapPage> {
       _controller.dispose();
       _bind();
       _controller.setActive(TickerMode.valuesOf(context).enabled);
+    }
+    if (widget.request != oldWidget.request && widget.request != null) {
+      _pendingRequest = widget.request;
+      _countries = widget.request!.countries;
+      _applyRequest();
+      if (_countries) _loadBoundaries();
     }
   }
 
