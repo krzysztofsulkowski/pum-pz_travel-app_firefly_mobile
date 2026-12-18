@@ -15,6 +15,8 @@ class Trip {
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
+  static bool isValidId(String value) => _id.hasMatch(value);
+
   factory Trip.fromJson(dynamic value) {
     if (value is! Map<String, dynamic> ||
         value['id'] is! String ||

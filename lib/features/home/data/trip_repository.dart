@@ -2,12 +2,38 @@ import 'package:dio/dio.dart';
 
 import '../../auth/data/auth_repository.dart';
 import 'trip.dart';
+import 'trip_details.dart';
 import 'trip_draft.dart';
 import 'trip_route.dart';
 
 class TripRepository {
   const TripRepository({required this.dio});
   final Dio dio;
+
+  Future<TripDetails> details(String id, {CancelToken? cancelToken}) async {
+    if (!Trip.isValidId(id)) throw const TripNotFoundFailure();
+    try {
+      final response = await dio.get<dynamic>(
+        'trips/$id',
+        cancelToken: cancelToken,
+      );
+      final trip = TripDetails.fromJson(response.data);
+      if (trip.id.toLowerCase() != id.toLowerCase()) {
+        throw const FormatException();
+      }
+      return trip;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 404) throw const TripNotFoundFailure();
+      if (error.response?.statusCode == 403) {
+        throw const AuthFailure('Nie masz dostępu do tej podróży.');
+      }
+      throw AuthFailure.fromDio(error);
+    } on FormatException {
+      throw const AuthFailure(
+        'Serwer zwrócił nieprawidłowe szczegóły podróży. Spróbuj ponownie.',
+      );
+    }
+  }
 
   Future<List<TransportMode>> transportModes({CancelToken? cancelToken}) async {
     try {
@@ -133,4 +159,11 @@ class TripRepository {
       if (error.response?.statusCode != 404) throw AuthFailure.fromDio(error);
     }
   }
+}
+
+class TripNotFoundFailure extends AuthFailure {
+  const TripNotFoundFailure()
+    : super(
+        'Nie znaleziono podróży. Mogła zostać usunięta lub nie jest dostępna.',
+      );
 }
