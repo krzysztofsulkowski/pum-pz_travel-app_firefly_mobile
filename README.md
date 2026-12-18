@@ -12,7 +12,7 @@ Dziennik podróży na Androida i iOS.
 - Emulator, np. Pixel 8, albo telefon z włączonym debugowaniem USB.
 - Do iOS: macOS, Xcode i symulator iPhone'a.
 
-Pluginy Androida korzystają również z Platform 35 i CMake 3.22.1. Gradle pobiera je podczas pierwszego budowania. Potrzebny jest Internet i kilka GB wolnego miejsca. Obsługiwane systemy to Android od API 24 i iOS od wersji 15.
+Pluginy Androida korzystają również z Platform 35 i CMake 3.22.1. Gradle pobiera je podczas pierwszego budowania. Potrzebny jest Internet i kilka GB wolnego miejsca. Obsługiwane systemy to Android od API 24 i iOS od wersji 15.5. MapLibre wymaga JDK co najmniej 21 do budowania Androida.
 
 Sprawdzenie instalacji:
 
@@ -27,6 +27,25 @@ NDK można zainstalować w Android Studio przez SDK Manager → SDK Tools → Sh
 android --no-metrics sdk install ndk/28.2.13676358
 android --no-metrics sdk install platforms/android-36
 ```
+
+## Mapa podglądu trasy (#13)
+
+Po obliczeniu trasy w kreatorze wybierz „POKAŻ MAPĘ”. Powrót zachowuje punkty, transport i wynik podglądu; zapis używa dotychczasowego kontraktu. Współdzielony `RouteMap` w `lib/shared/maps/` przyjmuje niezależne od formularza `RouteMapData`, dzięki czemu kolejne ekrany mogą wykorzystać ten sam komponent. Pełne szczegóły podróży, globalna mapa i warstwa państw pozostają poza tym zadaniem.
+
+- Renderer: [maplibre_gl 0.28.1](https://pub.dev/packages/maplibre_gl), licencja BSD-3-Clause; natywne MapLibre, bez WebView. [OpenFreeMap](https://openfreemap.org/quick_start/) udostępnia styl `https://tiles.openfreemap.org/styles/dark`, kafelki, fonty i ikony bez konta, klucza API i płatnej subskrypcji. Publiczna usługa działa zgodnie z jej [warunkami](https://openfreemap.org/tos/), bez gwarancji dostępności. Nie dodano własnej infrastruktury ani uprawnień lokalizacji.
+- Zachowano natywną atrybucję oraz widoczne odnośniki OpenFreeMap, OpenMapTiles i OpenStreetMap; pod mapą pozostają również Geoapify i Natural Earth dla danych trasy. Nie usuwaj ich przy ponownym użyciu komponentu. JWT Firefly nie trafia do dostawcy mapy; osobny klient pobiera styl z publicznego HTTPS.
+- Kontrakt sprawdzono na backendowym `ksulkowski/feat/8-routing-country-detection` (`71dcd22`). `POST /api/trips/route-preview` zwraca `routeGeometry` jako zakodowany JSON FeatureCollection, a `legs[].geometry` jako obiekt GeoJSON MultiLineString. Parser przyjmuje także obiekt FeatureCollection i LineString oraz brak geometrii w starszej odpowiedzi. Każdy feature ma `fromStopIndex`, `toStopIndex`, `transportModeCode`; współrzędne są w kolejności `[longitude, latitude]` (WGS84). Przy braku pola zbiorczego wykorzystywana jest geometria odcinków. Błędne współrzędne/indeksy i zbyt duże geometrie są odrzucane jako błędna odpowiedź API.
+- Mobilka rysuje otrzymane wierzchołki: drogi samochodowe, łuki lotów i uproszczone pozostałe odcinki. Nie wyznacza ponownie tras ani dystansów i nie wysyła geometrii podczas zapisu. Granice widoku uwzględniają wszystkie wierzchołki i południk 180°. Punkty mają numery, a osiem rodzajów transportu ma osobne kolory oraz legendę.
+- Mapa obsługuje gesty przesuwania i przybliżania, przyciski +/− oraz ponowne dopasowanie. Brak geometrii ma osobny komunikat. Pobieranie stylu ma timeout 10 s, przygotowanie mapy 35 s; błąd pokazuje „Spróbuj ponownie”. Przycisk odświeżenia jest dostępny również po załadowaniu. Późne odpowiedzi po ponowieniu lub zamknięciu ekranu są ignorowane. Plugin nie udostępnia callbacku błędów pojedynczych kafelków: ich cache i ponawianie obsługuje SDK, a przy niepełnym podkładzie można przeładować mapę. Brak pobierania obszarów offline.
+- Ciemny komponent, pomarańczowe akcenty i zaokrąglenia oparto na [makiecie mapy 2:2391](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2391) oraz istniejącym motywie. W podglądzie pokazano wyłącznie mapę i dane bieżącej trasy.
+
+Testy bez emulatora obejmują kontrakt geometrii, zachowanie wierzchołków i podziału przy południku 180°, granice widoku, brak danych, ładowanie/błąd/ponowienie/timeout, odrzucanie starych callbacków, usuwanie widgetu, duży tekst oraz powrót do formularza i zapis. Testy widgetowe zastępują natywną powierzchnię mapy; nie weryfikują renderowania GPU ani gestów SDK.
+
+Weryfikacja 2026-12-18: 196 testów przeszło, `flutter analyze --no-pub` bez uwag, formatowanie 85 plików bez zmian. Rzeczywisty podgląd Wrocław–Legnica zwrócił 85 174 m i 1362 wierzchołki samochodowe oraz 62 592 m i 3 wierzchołki łuku lotu. Sprawdzenie API nie zapisywało podróży.
+
+APK debug ARM64 zbudowano poprawnie i zaktualizowano na Samsungu SM-S916B przez `adb install -r`; aplikacja uruchomiła się poprawnie. Data pierwszej instalacji pozostała `2026-12-14 16:01:22`, a aktualizacji zmieniła się na `2026-12-18 17:21:56`. Skonfigurowano `adb reverse tcp:5140 tcp:5140`; nie czyszczono danych aplikacji.
+
+Ręcznie na Samsungu: utwórz co najmniej trzy punkty i wybierz różne środki transportu, oblicz trasę, otwórz mapę. Sprawdź przebieg drogi, łuk dłuższego lotu, numery punktów, kolory/legendę, przesuwanie, zoom i dopasowanie. Wróć, zmień kolejność/punkty, ponownie oblicz i zapisz podróż. Sprawdź brak internetu, ponowienie po odzyskaniu sieci, odnośniki atrybucji, obrót telefonu i powiększony tekst. Podkład wymaga dostępu telefonu do internetu niezależnie od USB do API. iOS 15.5+ wymaga osobnego builda i sprawdzenia na macOS.
 
 ## Uruchomienie na Androidzie
 
