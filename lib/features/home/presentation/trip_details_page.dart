@@ -32,7 +32,7 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
   int _revision = 0;
   TripDetails? _trip;
   String? _error;
-  bool _notFound = false;
+  bool _notFound = false, _changed = false, _editing = false;
 
   @override
   void initState() {
@@ -85,9 +85,25 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
 
   void _back() {
     if (context.canPop()) {
-      context.pop();
+      context.pop(_changed);
     } else {
       context.go(AppRoutes.home);
+    }
+  }
+
+  Future<void> _edit() async {
+    if (_editing || _trip == null) return;
+    setState(() => _editing = true);
+    try {
+      final changed = await context.push<bool>(
+        AppRoutes.editTrip(widget.tripId),
+      );
+      if (mounted && changed == true) {
+        _changed = true;
+        await _load();
+      }
+    } finally {
+      if (mounted) setState(() => _editing = false);
     }
   }
 
@@ -110,81 +126,87 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    key: const ValueKey('trip-details-page'),
-    appBar: AppBar(
-      backgroundColor: AppColors.navigation,
-      leading: BackButton(onPressed: _back),
-      actions: [
-        IconButton(
-          tooltip: 'Jak czytać trasę?',
-          onPressed: _help,
-          icon: SizedBox.square(
-            dimension: 28,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SvgPicture.asset(
-                  'assets/dashboard/help.svg',
-                  width: 28,
-                  height: 28,
-                ),
-                const Text(
-                  '?',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF353535),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) => PopScope<bool>(
+    canPop: !_changed,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop) _back();
+    },
+    child: Scaffold(
+      key: const ValueKey('trip-details-page'),
+      appBar: AppBar(
+        backgroundColor: AppColors.navigation,
+        leading: BackButton(onPressed: _back),
+        actions: [
+          IconButton(
+            tooltip: 'Jak czytać trasę?',
+            onPressed: _help,
+            icon: SizedBox.square(
+              dimension: 28,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SvgPicture.asset(
+                    'assets/dashboard/help.svg',
+                    width: 28,
+                    height: 28,
                   ),
-                ),
-              ],
+                  const Text(
+                    '?',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFF353535),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      top: false,
-      child: _trip != null
-          ? _content(_trip!)
-          : _error != null
-          ? Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _error!,
-                      key: ValueKey(
-                        _notFound
-                            ? 'trip-details-not-found'
-                            : 'trip-details-error',
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: _trip != null
+            ? _content(_trip!)
+            : _error != null
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error!,
+                        key: ValueKey(
+                          _notFound
+                              ? 'trip-details-not-found'
+                              : 'trip-details-error',
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    if (!_notFound)
-                      FilledButton(
-                        onPressed: _load,
-                        key: const ValueKey('trip-details-retry'),
-                        child: const Text('Spróbuj ponownie'),
+                      const SizedBox(height: 16),
+                      if (!_notFound)
+                        FilledButton(
+                          onPressed: _load,
+                          key: const ValueKey('trip-details-retry'),
+                          child: const Text('Spróbuj ponownie'),
+                        ),
+                      TextButton(
+                        onPressed: _back,
+                        child: const Text('Wróć do podróży'),
                       ),
-                    TextButton(
-                      onPressed: _back,
-                      child: const Text('Wróć do podróży'),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+              )
+            : const Center(
+                child: CircularProgressIndicator(
+                  key: ValueKey('trip-details-loading'),
+                  semanticsLabel: 'Pobieranie szczegółów podróży',
                 ),
               ),
-            )
-          : const Center(
-              child: CircularProgressIndicator(
-                key: ValueKey('trip-details-loading'),
-                semanticsLabel: 'Pobieranie szczegółów podróży',
-              ),
-            ),
+      ),
     ),
   );
 
@@ -332,6 +354,19 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
               ],
             ),
           ),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+        child: OutlinedButton.icon(
+          key: const ValueKey('trip-details-edit'),
+          onPressed: _editing ? null : _edit,
+          icon: SvgPicture.asset(
+            'assets/dashboard/edit.svg',
+            width: 24,
+            height: 24,
+          ),
+          label: const Text('edytuj podróż'),
         ),
       ),
       const Padding(

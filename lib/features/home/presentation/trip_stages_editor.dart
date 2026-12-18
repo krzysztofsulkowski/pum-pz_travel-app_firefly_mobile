@@ -40,10 +40,12 @@ class TripStagesEditor extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Minimum 2 punkty. Transport wybierz dla odcinka prowadzącego do kolejnego punktu.',
+          Text(
+            controller.allowEmpty && stops.isEmpty
+                ? 'Podróż nie ma punktów. Możesz zapisać same informacje lub dodać trasę.'
+                : 'Minimum 2 punkty. Transport wybierz dla odcinka prowadzącego do kolejnego punktu.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: AppColors.inactive),
+            style: const TextStyle(fontSize: 12, color: AppColors.inactive),
           ),
           if (controller.loadingModes)
             const LinearProgressIndicator(
@@ -167,7 +169,8 @@ class TripStagesEditor extends StatelessWidget {
                 locked ||
                     controller.calculating ||
                     controller.loadingModes ||
-                    controller.modesError != null
+                    controller.modesError != null ||
+                    (controller.allowEmpty && stops.isEmpty)
                 ? null
                 : controller.calculate,
             child: const Text('OBLICZ TRASĘ I DYSTANS'),

@@ -5,7 +5,7 @@ import 'package:firefly_mobile/app/firefly_app.dart';
 import 'package:firefly_mobile/app/router/app_routes.dart';
 import 'package:firefly_mobile/core/config/app_config.dart';
 import 'package:firefly_mobile/core/session/session_controller.dart';
-import 'package:firefly_mobile/features/home/presentation/trip_destination_page.dart';
+import 'package:firefly_mobile/features/home/presentation/edit_trip_page.dart';
 import 'package:firefly_mobile/features/home/presentation/trip_details_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -114,9 +114,7 @@ void main() {
       await tap(tester, key('trip-menu-edit'));
       expect(find.text('Edycja podróży'), findsOneWidget);
       expect(
-        tester
-            .widget<TripDestinationPage>(find.byType(TripDestinationPage))
-            .tripId,
+        tester.widget<EditTripPage>(find.byType(EditTripPage)).tripId,
         tripId(1),
       );
       expect(backend.requests.where((r) => r.method != 'GET'), isEmpty);
@@ -202,7 +200,7 @@ void main() {
     ]) {
       router.go(route);
       await tester.pumpAndSettle();
-      expect(find.byType(TripDestinationPage), findsNothing);
+      expect(find.byType(EditTripPage), findsNothing);
       expect(find.byType(TripDetailsPage), findsNothing);
       expect(key('create-trip-page'), findsNothing);
       expect(find.byKey(const ValueKey('onboarding-pages')), findsOneWidget);

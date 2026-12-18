@@ -8,6 +8,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../auth/presentation/auth_widgets.dart';
 import '../data/trip_draft.dart';
+import '../data/trip_details.dart';
 import '../data/trip_repository.dart';
 import '../data/trip_route.dart';
 import 'trip_stages_controller.dart';
@@ -17,10 +18,12 @@ class CreateTripPage extends StatefulWidget {
   const CreateTripPage({
     required this.repository,
     this.initialDraft,
+    this.editingTrip,
     super.key,
   });
   final TripRepository repository;
   final TripDraft? initialDraft;
+  final TripDetails? editingTrip;
 
   @override
   State<CreateTripPage> createState() => _CreateTripPageState();
@@ -32,13 +35,21 @@ class _CreateTripPageState extends State<CreateTripPage> {
   final _firstField = GlobalKey();
   final _errorAnchor = GlobalKey();
   final _cancel = CancelToken();
-  late final _title = TextEditingController(text: widget.initialDraft?.title);
+  bool get _editing => widget.editingTrip != null;
+  late final _initialDraft = widget.editingTrip == null
+      ? widget.initialDraft
+      : TripDraft.fromDetails(widget.editingTrip!);
+  late final _title = TextEditingController(text: _initialDraft?.title);
   late final _description = TextEditingController(
-    text: widget.initialDraft?.description,
+    text: _initialDraft?.description,
   );
   late final TripStagesController _stages;
   int _step = 0;
-  DateTimeRange? _range;
+  DateTime? _startDate, _endDate;
+  DateTimeRange? get _range =>
+      _startDate != null && _endDate != null && !_endDate!.isBefore(_startDate!)
+      ? DateTimeRange(start: _startDate!, end: _endDate!)
+      : null;
   bool _saving = false, _saved = false, _picking = false;
   String? _error;
   bool get _locked => _saving || _saved || _picking;
@@ -48,13 +59,12 @@ class _CreateTripPageState extends State<CreateTripPage> {
     super.initState();
     _stages = TripStagesController(
       widget.repository,
-      initialStops: widget.initialDraft?.stops ?? [],
+      initialStops: _initialDraft?.stops ?? [],
+      allowEmpty: _editing,
     );
     _stages.addListener(_stagesChanged);
-    final draft = widget.initialDraft;
-    if (draft != null && draft.dateError == null) {
-      _range = DateTimeRange(start: draft.startDate!, end: draft.endDate!);
-    }
+    _startDate = _initialDraft?.startDate;
+    _endDate = _initialDraft?.endDate;
   }
 
   void _stagesChanged() {
@@ -74,8 +84,8 @@ class _CreateTripPageState extends State<CreateTripPage> {
   TripDraft get _draft => TripDraft(
     title: _title.text,
     description: _description.text,
-    startDate: _range?.start,
-    endDate: _range?.end,
+    startDate: _startDate,
+    endDate: _endDate,
     stops: _stages.stops,
   );
 
@@ -114,8 +124,12 @@ class _CreateTripPageState extends State<CreateTripPage> {
       await _stages.loadModes();
       return;
     }
-    final validation = TripStopDraft.validate(_stages.stops);
-    if (validation != null || _stages.preview == null) {
+    final validation = TripStopDraft.validate(
+      _stages.stops,
+      allowEmpty: _editing,
+    );
+    if (validation != null ||
+        (_stages.stops.isNotEmpty && _stages.preview == null)) {
       setState(
         () => _error = validation ?? 'Oblicz trasę przed zapisaniem podróży.',
       );
@@ -127,7 +141,15 @@ class _CreateTripPageState extends State<CreateTripPage> {
       _error = null;
     });
     try {
-      await widget.repository.create(draft, cancelToken: _cancel);
+      if (_editing) {
+        await widget.repository.update(
+          widget.editingTrip!.id,
+          draft,
+          cancelToken: _cancel,
+        );
+      } else {
+        await widget.repository.create(draft, cancelToken: _cancel);
+      }
       if (!mounted) return;
       setState(() {
         _saving = false;
@@ -173,7 +195,10 @@ class _CreateTripPageState extends State<CreateTripPage> {
         ),
       );
       if (mounted && range != null) {
-        setState(() => _range = range);
+        setState(() {
+          _startDate = range.start;
+          _endDate = range.end;
+        });
         _dates.currentState?.didChange(range);
       }
     } finally {
@@ -206,22 +231,23 @@ class _CreateTripPageState extends State<CreateTripPage> {
               height: 1.2,
             ),
           ),
-          child: Text(
-            start ? _date(_range?.start, 'Od') : _date(_range?.end, 'Do'),
-          ),
+          child: Text(start ? _date(_startDate, 'Od') : _date(_endDate, 'Do')),
         ),
       );
 
   Widget _dateField(BuildContext localizedContext) => FormField<DateTimeRange>(
     key: _dates,
     initialValue: _range,
-    validator: (_) => _draft.dateError,
+    validator: (_) => _draft.validateDates(allowMissing: _editing),
     builder: (field) => Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('data', style: TextStyle(height: 1.2)),
+          Text(
+            _editing ? 'data (opcjonalnie)' : 'data',
+            style: const TextStyle(height: 1.2),
+          ),
           const SizedBox(height: 4),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -260,6 +286,20 @@ class _CreateTripPageState extends State<CreateTripPage> {
               );
             },
           ),
+          if (_editing && (_startDate != null || _endDate != null))
+            TextButton(
+              key: const ValueKey('edit-trip-clear-dates'),
+              onPressed: _locked
+                  ? null
+                  : () {
+                      setState(() {
+                        _startDate = null;
+                        _endDate = null;
+                      });
+                      _dates.currentState?.didChange(null);
+                    },
+              child: const Text('Wyczyść daty'),
+            ),
           if (field.errorText != null)
             Semantics(
               liveRegion: true,
@@ -308,7 +348,7 @@ class _CreateTripPageState extends State<CreateTripPage> {
       if (!didPop && !_locked && _step == 1) setState(() => _step = 0);
     },
     child: Scaffold(
-      key: const ValueKey('create-trip-page'),
+      key: ValueKey(_editing ? 'edit-trip-page' : 'create-trip-page'),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -342,15 +382,19 @@ class _CreateTripPageState extends State<CreateTripPage> {
           Padding(
             padding: const EdgeInsets.only(right: 14),
             child: IconButton(
-              tooltip: 'O tworzeniu podróży',
+              tooltip: _editing ? 'O edycji podróży' : 'O tworzeniu podróży',
               onPressed: _locked
                   ? null
                   : () => showDialog<void>(
                       context: context,
                       builder: (context) => AlertDialog(
-                        title: const Text('Nowa podróż'),
-                        content: const Text(
-                          'Podaj nazwę, daty i opcjonalny opis, a następnie dodaj co najmniej dwa punkty z podpowiedzi i transport dla każdego odcinka. Oblicz trasę przed zapisem. Dane pozostają zachowane przy cofaniu między krokami.',
+                        title: Text(
+                          _editing ? 'Edycja podróży' : 'Nowa podróż',
+                        ),
+                        content: Text(
+                          _editing
+                              ? 'Zmień dane podróży, punkty i transport. Przelicz trasę przed zapisem. Możesz zachować brak dat i brak punktów. Anulowanie nie zapisuje zmian.'
+                              : 'Podaj nazwę, daty i opcjonalny opis, a następnie dodaj co najmniej dwa punkty z podpowiedzi i transport dla każdego odcinka. Oblicz trasę przed zapisem. Dane pozostają zachowane przy cofaniu między krokami.',
                         ),
                         actions: [
                           TextButton(
@@ -423,6 +467,18 @@ class _CreateTripPageState extends State<CreateTripPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  if (_editing)
+                                    const Padding(
+                                      padding: EdgeInsets.only(bottom: 12),
+                                      child: Text(
+                                        'Edycja podróży',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: AppColors.accent,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
                                   Text(
                                     'Krok ${_step + 1} z 2',
                                     textAlign: TextAlign.center,
