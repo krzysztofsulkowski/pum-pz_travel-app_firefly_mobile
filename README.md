@@ -28,6 +28,26 @@ android --no-metrics sdk install ndk/28.2.13676358
 android --no-metrics sdk install platforms/android-36
 ```
 
+## Szczegóły podróży (#12)
+
+Dotknięcie podróży na liście Dashboardu lub wybranie szczegółów świetlika otwiera ekran `/trips/:tripId`. Dane pobiera autoryzowane `GET /api/trips/{tripId}` przez istniejący klient JWT. Powrót zachowuje stan Dashboardu; wejście bez historii nawigacji pozwala wrócić na Start. Nie dodano zależności ani konfiguracji API.
+
+- Ekran pokazuje nazwę, opis, daty, kraje odwiedzone, uporządkowane punkty, ikony ośmiu środków transportu, dystanse odcinków i dystans całkowity. Transport i dystans punktu opisują **odcinek od poprzedniego punktu**, więc pierwszy punkt nie ma odcinka przyjazdowego. Nazwy i pełne lokalizacje nie są deduplikowane.
+- Zapisana geometria trafia do istniejącego `RouteMap` z MapLibre/OpenFreeMap. Szczegóły nie wywołują geokodowania ani `route-preview`, nie przeliczają dystansów i nie zapisują podróży. Mapa zachowuje legendę, numery punktów, gesty, dopasowanie i wymagane atrybucje. Przycisk pomocy wyjaśnia ich działanie.
+- `TripDetails`, `TripStopDetails` i `TripCountryDetails` w `lib/features/home/data/trip_details.dart` zachowują dane do przyszłej edycji: identyfikatory punktów, kolejność, lokalizacje i współrzędne, `externalPlaceId`, kraj, daty przyjazdu/wyjazdu, identyfikator/kod/nazwę transportu, metryki, daty utworzenia/zmiany i geometrię. Lista jest niemutowalna, punkty sortowane po `orderIndex`, a format dat podróży współdzielony z Dashboardem. Nie dodano operacji edycji.
+- Kontrakt sprawdzono w `TripDetailsDto`, `TripStopDto` i `FetchTripDetailsAsync` backendowego brancha `ksulkowski/feat/8-routing-country-detection` (`71dcd22`). GET zwraca obiekt szczegółów bez dodatkowej koperty, `stops` i `countries` jako listy, `routeGeometry` jako nullable JSON-string FeatureCollection, współrzędne WGS84 `[longitude, latitude]`, nullable daty i metryki oraz `routingAttribution`. Parser geometrii jest wspólny z podglądem trasy. Odczyt jest ograniczony do właściciela; brak lub cudza podróż zwraca 404.
+- Ładowanie, brak podróży (404), odmowa dostępu (403), timeout, limit zapytań i błąd serwera mają odrębne komunikaty; błędy przejściowe można ponowić. Nieprawidłowy identyfikator nie wysyła żądania, a odpowiedź z innym ID jest odrzucana. Zmiana ID i zamknięcie ekranu anulują żądanie; stare odpowiedzi nie zmieniają widoku.
+- Starsze podróże bez punktów, opisu, dat, dystansu lub geometrii pozostają dostępne z komunikatami zastępczymi. Błędna geometria jest izolowana: opis i oś czasu nadal się wyświetlają. Niepoprawne metadane lub współrzędne dają błąd odpowiedzi API.
+- Układ oparto na [makiecie 2:2542](https://www.figma.com/design/uSW0uGgnInfrPKOSS4LIaL/PUM-PZ?node-id=2-2542), z istniejącymi fontami, świetlikiem, poświatą punktów i ikonami transportu. Mapa jest dynamiczna; długość osi czasu wynika z API. Przyciski edycji/usuwania z makiety pominięto zgodnie z zakresem #12.
+
+Testy bez emulatora obejmują kontrakt i JWT, nullable pola, identyczne nazwy, kolejność i transport punktu docelowego, geometrię, błędy/ponowienie, stare odpowiedzi, zamknięcie ekranu, Dashboard → szczegóły → Wstecz, pomoc, osiem ikon oraz mały ekran z podwójnym tekstem. Natywna powierzchnia mapy jest zastąpiona w testach widgetowych. Konto API użyte w skrypcie kontraktu nie miało podróży. Na Samsungu istniejąca sesja użytkownika pozwoliła dodatkowo potwierdzić rzeczywiste pobranie szczegółów, natywne renderowanie drogi/lotu/kolei, kartę opisu, oś czasu, dystanse i powrót na Dashboard. Nie tworzono ani nie zmieniano danych w bazie.
+
+Weryfikacja 2026-12-18: pełny zestaw 215 testów przeszedł, a po poprawce symbolu pomocy ponownie przeszło 7 testów ekranu. `flutter analyze --no-pub` bez uwag; formatowanie 91 plików bez zmian.
+
+Końcowy APK debug ARM64 zbudowano i zainstalowano na Samsungu SM-S916B przez `adb install -r`; uruchomienie poprawne. Aktualizacja: `2026-12-18 18:09:30`, pierwsza instalacja bez zmian: `2026-12-14 16:01:22`. Dane i sesja pozostały zachowane, USB do API korzysta z `adb reverse tcp:5140 tcp:5140`.
+
+Test ręczny na Samsungu: otwórz istniejącą podróż z listy i ze świetlika, porównaj nazwę/opis/daty oraz dystanse z zapisanymi danymi. Sprawdź mapę, legendę i kolejność punktów, przewiń długie nazwy, użyj pomocy i wróć na Dashboard. Sprawdź podróż bez punktów oraz błąd sieci i ponowienie; po zamknięciu ekranu oczekująca odpowiedź nie powinna otworzyć go ponownie. Zweryfikuj obrót telefonu, duży tekst, gesty i renderowanie natywnej mapy. Backend pozostaje bez zmian; iOS wymaga osobnego sprawdzenia na macOS.
+
 ## Mapa podglądu trasy (#13)
 
 Po obliczeniu trasy w kreatorze wybierz „POKAŻ MAPĘ”. Powrót zachowuje punkty, transport i wynik podglądu; zapis używa dotychczasowego kontraktu. Współdzielony `RouteMap` w `lib/shared/maps/` przyjmuje niezależne od formularza `RouteMapData`, dzięki czemu kolejne ekrany mogą wykorzystać ten sam komponent. Pełne szczegóły podróży, globalna mapa i warstwa państw pozostają poza tym zadaniem.
