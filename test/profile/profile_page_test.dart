@@ -104,7 +104,7 @@ void main() {
     await tester.enterText(key('profile-password-confirmation'), confirmation);
   }
 
-  testWidgets('loads profile data without fabricated stats or contact form', (
+  testWidgets('loads profile data and contact entry without fabricated stats', (
     tester,
   ) async {
     await start(tester);
@@ -114,7 +114,8 @@ void main() {
       tester.widget<SwitchListTile>(key('profile-visibility')).value,
       isTrue,
     );
-    expect(find.textContaining('SKONTAKTUJ'), findsNothing);
+    expect(key('profile-contact'), findsOneWidget);
+    expect(key('contact-dialog'), findsNothing);
     expect(find.text('—'), findsNWidgets(2));
   });
   testWidgets('load error allows retry and logout', (tester) async {

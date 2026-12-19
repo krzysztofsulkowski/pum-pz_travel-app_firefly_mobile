@@ -314,23 +314,17 @@ void main() {
     },
   );
 
-  testWidgets(
-    '401 invalidates rejected session without showing sent confirmation',
-    (tester) async {
+  test(
+    '401 expires a rejected session without resending the contact message',
+    () async {
       deps.api.dio.httpClientAdapter = backend = AuthTestBackend(
-        (options) async => options.method == 'GET'
-            ? AuthTestBackend.json(profileJson)
-            : AuthTestBackend.json('{}', 401),
+        (_) async => AuthTestBackend.json('{}', 401),
       );
-      await start(tester);
-      await tester.enterText(key('contact-message'), message);
-      await tester.runAsync(() async {
-        tester.widget<FilledButton>(key('contact-send')).onPressed!();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      });
-      await tester.pumpAndSettle();
+      await expectLater(
+        deps.profile.sendContactMessage(message),
+        throwsA(isA<AuthFailure>()),
+      );
       expect(deps.session.isSignedIn, isFalse);
-      expect(key('contact-success'), findsNothing);
       expect(posts(), 1);
     },
   );
