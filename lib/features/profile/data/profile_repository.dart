@@ -23,10 +23,40 @@ class ProfileRepository {
     }
   }
 
-  Future<UserProfile> load() => _request(
-    () async =>
-        UserProfile.fromJson((await dio.get<dynamic>('profile/me')).data),
+  Future<UserProfile> load({CancelToken? cancelToken}) => _request(
+    () async => UserProfile.fromJson(
+      (await dio.get<dynamic>('profile/me', cancelToken: cancelToken)).data,
+    ),
   );
+
+  static String? contactMessageError(String? value) {
+    final message = value?.trim() ?? '';
+    if (message.length < 10) {
+      return 'Wpisz co najmniej 10 znaków wiadomości.';
+    }
+    if (message.length > 3000) {
+      return 'Wiadomość może mieć maksymalnie 3000 znaków.';
+    }
+    return null;
+  }
+
+  Future<void> sendContactMessage(
+    String message, {
+    CancelToken? cancelToken,
+  }) async {
+    final error = contactMessageError(message);
+    if (error != null) throw AuthFailure(error);
+    await _request(() async {
+      final response = await dio.post<dynamic>(
+        'profile/contact',
+        data: {'message': message.trim()},
+        cancelToken: cancelToken,
+      );
+      if (response.statusCode != 200) {
+        throw const AuthFailure('Serwer nie potwierdził wysłania wiadomości.');
+      }
+    });
+  }
 
   Future<UserProfile> update(
     UserProfile profile, {
