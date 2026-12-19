@@ -9,6 +9,7 @@ import '../../../shared/maps/route_map.dart';
 import '../../../shared/maps/routing_attribution.dart';
 import '../../../shared/widgets/transport_icon.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../community/data/community_repository.dart';
 import '../data/trip_details.dart';
 import '../data/trip_repository.dart';
 
@@ -17,26 +18,36 @@ class TripDetailsPage extends StatefulWidget {
     required this.tripId,
     required this.repository,
     this.mapSurfaceBuilder,
+    this.community,
+    this.publicUserId,
     super.key,
-  });
+  }) : assert((community == null) == (publicUserId == null));
   final String tripId;
   final TripRepository repository;
   final RouteMapSurfaceBuilder? mapSurfaceBuilder;
+  final CommunityRepository? community;
+  final String? publicUserId;
 
   @override
   State<TripDetailsPage> createState() => _TripDetailsPageState();
 }
 
-class _TripDetailsPageState extends State<TripDetailsPage> {
+class _TripDetailsPageState extends State<TripDetailsPage>
+    with WidgetsBindingObserver {
   CancelToken? _cancel;
   int _revision = 0;
   TripDetails? _trip;
   String? _error;
   bool _notFound = false, _changed = false, _editing = false;
+  int? _account;
+  bool get _public => widget.publicUserId != null;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _account = widget.community?.accountRevision;
+    widget.community?.addListener(_accessChanged);
     _load();
   }
 
@@ -44,7 +55,38 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
   void didUpdateWidget(covariant TripDetailsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.tripId != oldWidget.tripId ||
-        widget.repository != oldWidget.repository) {
+        widget.repository != oldWidget.repository ||
+        widget.community != oldWidget.community ||
+        widget.publicUserId != oldWidget.publicUserId) {
+      oldWidget.community?.removeListener(_accessChanged);
+      widget.community?.addListener(_accessChanged);
+      _account = widget.community?.accountRevision;
+      _load();
+    }
+  }
+
+  void _accessChanged() {
+    final community = widget.community;
+    if (community == null) return;
+    final failure = community.unavailable(widget.publicUserId!);
+    if (failure == null && _account == community.accountRevision) return;
+    _account = community.accountRevision;
+    _revision++;
+    _cancel?.cancel();
+    if (mounted) {
+      setState(() {
+        _trip = null;
+        _error =
+            failure?.message ?? 'Sesja zmieniła się. Otwórz podróż ponownie.';
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_public &&
+        state == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true) {
       _load();
     }
   }
@@ -59,10 +101,13 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
       _notFound = false;
     });
     try {
-      final trip = await widget.repository.details(
-        widget.tripId,
-        cancelToken: cancel,
-      );
+      final trip = _public
+          ? await widget.community!.details(
+              widget.publicUserId!,
+              widget.tripId,
+              cancelToken: cancel,
+            )
+          : await widget.repository.details(widget.tripId, cancelToken: cancel);
       if (mounted && revision == _revision && !cancel.isCancelled) {
         setState(() => _trip = trip);
       }
@@ -78,6 +123,8 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.community?.removeListener(_accessChanged);
     _revision++;
     _cancel?.cancel();
     super.dispose();
@@ -87,12 +134,12 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
     if (context.canPop()) {
       context.pop(_changed);
     } else {
-      context.go(AppRoutes.home);
+      context.go(_public ? AppRoutes.community : AppRoutes.home);
     }
   }
 
   Future<void> _edit() async {
-    if (_editing || _trip == null) return;
+    if (_public || _editing || _trip == null) return;
     setState(() => _editing = true);
     try {
       final changed = await context.push<bool>(
@@ -137,6 +184,12 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
         backgroundColor: AppColors.navigation,
         leading: BackButton(onPressed: _back),
         actions: [
+          if (_public)
+            IconButton(
+              tooltip: 'Odśwież podróż',
+              onPressed: _load,
+              icon: const Icon(Icons.refresh),
+            ),
           IconButton(
             tooltip: 'Jak czytać trasę?',
             onPressed: _help,
@@ -242,8 +295,10 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Rzućmy światło na Twoją podróż...',
+                Text(
+                  _public
+                      ? 'Rzućmy światło na tę podróż...'
+                      : 'Rzućmy światło na Twoją podróż...',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Caveat',
@@ -356,19 +411,20 @@ class _TripDetailsPageState extends State<TripDetailsPage> {
           ),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-        child: OutlinedButton.icon(
-          key: const ValueKey('trip-details-edit'),
-          onPressed: _editing ? null : _edit,
-          icon: SvgPicture.asset(
-            'assets/dashboard/edit.svg',
-            width: 24,
-            height: 24,
+      if (!_public)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+          child: OutlinedButton.icon(
+            key: const ValueKey('trip-details-edit'),
+            onPressed: _editing ? null : _edit,
+            icon: SvgPicture.asset(
+              'assets/dashboard/edit.svg',
+              width: 24,
+              height: 24,
+            ),
+            label: const Text('edytuj podróż'),
           ),
-          label: const Text('edytuj podróż'),
         ),
-      ),
       const Padding(
         padding: EdgeInsets.only(top: 16),
         child: RoutingAttribution(),

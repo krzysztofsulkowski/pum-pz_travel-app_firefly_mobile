@@ -8,6 +8,10 @@ abstract final class AppRoutes {
   static const home = '/home';
   static const map = '/map';
   static const community = '/community';
+  static String publicProfile(String id) =>
+      '$community/users/${Uri.encodeComponent(id)}';
+  static String publicTrip(String userId, String tripId) =>
+      '${publicProfile(userId)}/trips/${Uri.encodeComponent(tripId)}';
   static const statistics = '/statistics';
   static const profile = '/profile';
   static const newTrip = '/trips/new';

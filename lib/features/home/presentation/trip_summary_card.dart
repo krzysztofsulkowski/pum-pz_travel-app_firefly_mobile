@@ -8,7 +8,7 @@ class TripSummaryCard extends StatelessWidget {
   const TripSummaryCard({
     required this.trip,
     required this.onTap,
-    required this.onAction,
+    this.onAction,
     this.enabled = true,
     this.actionLabel = 'Menu podróży',
     this.actionKey,
@@ -16,7 +16,7 @@ class TripSummaryCard extends StatelessWidget {
   });
   final Trip trip;
   final VoidCallback onTap;
-  final ValueChanged<BuildContext> onAction;
+  final ValueChanged<BuildContext>? onAction;
   final bool enabled;
   final String actionLabel;
   final Key? actionKey;
@@ -36,7 +36,9 @@ class TripSummaryCard extends StatelessWidget {
             ),
             child: InkWell(
               onTap: !enabled ? null : onTap,
-              onLongPress: !enabled ? null : () => onAction(tileContext),
+              onLongPress: !enabled || onAction == null
+                  ? null
+                  : () => onAction!(tileContext),
               child: SizedBox(
                 width: double.infinity,
                 child: Padding(
@@ -96,20 +98,21 @@ class TripSummaryCard extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            top: -9,
-            right: -5.5,
-            child: IconButton(
-              key: actionKey,
-              tooltip: '$actionLabel: ${trip.title}',
-              onPressed: !enabled ? null : () => onAction(tileContext),
-              icon: SvgPicture.asset(
-                'assets/dashboard/arrow.svg',
-                width: 11.5,
-                height: 7.36396,
+          if (onAction != null)
+            Positioned(
+              top: -9,
+              right: -5.5,
+              child: IconButton(
+                key: actionKey,
+                tooltip: '$actionLabel: ${trip.title}',
+                onPressed: !enabled ? null : () => onAction!(tileContext),
+                icon: SvgPicture.asset(
+                  'assets/dashboard/arrow.svg',
+                  width: 11.5,
+                  height: 7.36396,
+                ),
               ),
             ),
-          ),
         ],
       ),
     ),

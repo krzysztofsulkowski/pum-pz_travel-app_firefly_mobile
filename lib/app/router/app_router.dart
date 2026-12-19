@@ -6,6 +6,8 @@ import '../../features/auth/presentation/password_reset_page.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/login_register_page.dart';
 import '../../features/community/presentation/community_page.dart';
+import '../../features/community/presentation/public_profile_page.dart';
+import '../../features/community/data/community_repository.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/home/presentation/create_trip_page.dart';
 import '../../features/home/data/trip_repository.dart';
@@ -28,10 +30,13 @@ GoRouter createAppRouter(
   ProfileRepository? profile,
   ProfileImagePicker? imagePicker,
   TripRepository? trips,
+  CommunityRepository? community,
 }) {
   final profiles =
       profile ?? ProfileRepository(dio: auth.dio, session: session);
   final tripRepository = trips ?? TripRepository(dio: auth.dio);
+  final communityRepository =
+      community ?? CommunityRepository(dio: auth.dio, session: session);
   String signedOutRoute() =>
       session.redirectToLogin ? AppRoutes.login : AppRoutes.onboarding;
   Uri? pendingPasswordReset;
@@ -143,7 +148,8 @@ GoRouter createAppRouter(
             routes: [
               GoRoute(
                 path: AppRoutes.community,
-                builder: (context, state) => const CommunityPage(),
+                builder: (context, state) =>
+                    CommunityPage(repository: communityRepository),
               ),
             ],
           ),
@@ -159,6 +165,22 @@ GoRouter createAppRouter(
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/community/users/:userId/trips/:tripId',
+        builder: (context, state) => TripDetailsPage(
+          tripId: state.pathParameters['tripId']!,
+          repository: tripRepository,
+          community: communityRepository,
+          publicUserId: state.pathParameters['userId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/community/users/:userId',
+        builder: (context, state) => PublicProfilePage(
+          userId: state.pathParameters['userId']!,
+          repository: communityRepository,
+        ),
       ),
       GoRoute(
         path: AppRoutes.profile,
