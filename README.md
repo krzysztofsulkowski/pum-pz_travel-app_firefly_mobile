@@ -478,3 +478,48 @@ APK: `build/app/outputs/flutter-apk/app-debug.apk`. Podpisanie wydania produkcyj
 Klient API jest dostępny przez `AppDependencies.api.dio`. Endpointy podawaj względem `/api/`, bez początkowego ukośnika, np. `profile/me`. Dla żądań publicznych ustawiaj `Options(extra: {JwtInterceptor.requiresAuth: false})`; pozostałe otrzymują aktualny JWT.
 
 `session.signIn()` zapisuje parę tokenów i otwiera część główną. `session.restore()` przywraca sesję przy starcie, a klient API obsługuje refresh po 401. `session.signOut()` czyści lokalną sesję. Do wylogowania użytkownika używaj `auth.logout()`, które próbuje unieważnić refresh token na API, czyści lokalne tokeny i kieruje do logowania. Tokenów i haseł nie zapisujemy w kodzie ani logach.
+
+## Społeczność — Issue #17
+
+Wymagany backend: `feat/10-social-profiles`. Wszystkie odczyty społeczności
+wymagają JWT, także publiczne profile. Kontrakt sprawdzono na `f50ccbd`:
+
+- `GET community/users?query=...&page=1&pageSize=20`: publiczne nazwy, 2–100 znaków po trim, debounce 400 ms, przycisk „Więcej profili”.
+- `GET community/users/{userId}`: wyłącznie nazwa, awatar i publiczny identyfikator; bez e-maila i danych konta.
+- `GET community/users/{userId}/trips?page=1&pageSize=10`: stronicowane karty podróży.
+- `GET community/users/{userId}/trips/{tripId}`: istniejący `TripDetails`, w tym zapisany GeoJSON. Nie ma ponownego trasowania ani wywołań Geoapify.
+
+Publiczny profil pokazuje mapę **wczytanych** podróży; kolejne strony dodają
+trasy i punkty z identyfikatorami obejmującymi ID podróży. Szczegóły są pobierane
+najwyżej po dwa równocześnie. Mapa zachowuje legendę transportu i atrybucje
+MapLibre/OpenFreeMap/OSM oraz danych tras. Częściowy błąd pobierania geometrii
+jest sygnalizowany przy mapie. Liczniki na kartach użytkowników mają „—”,
+ponieważ publiczny kontrakt nie udostępnia statystyk; aplikacja ich nie zgaduje.
+
+Karty i ekran szczegółów są współdzielone z własnymi podróżami, ale publiczna
+nawigacja nie udostępnia menu, edycji ani usuwania. Nie używa endpointów
+własnych podróży. 403 usuwa profil, listę i geometrię również z widoku pod
+otwartymi szczegółami, **bez wylogowania**. 404 także usuwa podgląd.
+Odświeżenie, powrót ze szczegółów i wznowienie aktywnego profilu ponownie
+weryfikują widoczność. Zmiana konta usuwa dane, a anulowane/spóźnione odpowiedzi
+nie mogą przywrócić starego podglądu. Brak trwałego cache publicznych danych.
+
+429 pokazuje komunikat i blokuje kolejne wywołania społeczności przez czas
+`Retry-After` (domyślnie 60 s); ponowienie jest ręczne. Backend ma limity
+30 wyszukiwań/min/użytkownika, 60 odczytów/min/użytkownika oraz globalne
+60 żądań/min/IP. Nie są potrzebne nowe klucze ani zależności.
+
+Przykład debugowania na Samsungu przez USB:
+
+```powershell
+adb reverse tcp:5140 tcp:5140
+flutter build apk --debug --target-platform android-arm64 --dart-define=API_BASE_URL=http://127.0.0.1:5140/api/
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+```
+
+Backend uruchom osobno na wskazanym branchu i własnej lokalnej bazie, zgodnie
+z jego README. Sam wybór brancha nie aktualizuje uruchomionego kontenera API.
+Testy `test/community/community_test.dart` używają atrap HTTP, bez emulatora.
+Ręcznie na dwóch kontach sprawdź wyszukiwanie i paginację, profil/trasę bez
+edycji, zmianę publiczny → prywatny (odświeżenie usuwa dane, sesja pozostaje),
+brak wyników, tryb offline, 429 i powrót do profilu.
