@@ -12,6 +12,7 @@ import '../data/profile_image.dart';
 import '../data/profile_image_picker.dart';
 import '../data/profile_repository.dart';
 import '../data/user_profile.dart';
+import 'contact_dialog.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({
@@ -38,6 +39,7 @@ class _ProfilePageState extends State<ProfilePage> {
   UserProfile? _profile;
   ProfileImage? _selected;
   bool _loading = true, _busy = false, _editing = false;
+  bool _contactOpen = false;
   String? _error, _message;
 
   @override
@@ -192,6 +194,22 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (confirmed == true && mounted) await _perform(widget.auth.logout);
+  }
+
+  Future<void> _contact() async {
+    if (_busy || _contactOpen) return;
+    _contactOpen = true;
+    FocusScope.of(context).unfocus();
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        barrierColor: const Color(0xCF2D2D2D),
+        builder: (_) => ContactDialog(repository: widget.repository),
+      );
+    } finally {
+      _contactOpen = false;
+    }
   }
 
   void _cancelEditing() {
@@ -434,6 +452,19 @@ class _ProfilePageState extends State<ProfilePage> {
                                     ),
                                   ],
                                 ),
+                              const SizedBox(height: 28),
+                              const Text(
+                                'Masz pytanie?',
+                                textAlign: TextAlign.center,
+                              ),
+                              TextButton(
+                                key: const ValueKey('profile-contact'),
+                                onPressed: _busy ? null : _contact,
+                                child: const Text(
+                                  'SKONTAKTUJ SIĘ Z NAMI',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             ],
                           ),
                         ),

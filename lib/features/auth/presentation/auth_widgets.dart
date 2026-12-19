@@ -53,6 +53,7 @@ class AuthField extends StatefulWidget {
     required this.enabled,
     required this.validator,
     this.password = false,
+    this.readOnly = false,
     this.last = false,
     this.keyboardType,
     this.autofillHints,
@@ -71,6 +72,7 @@ class AuthField extends StatefulWidget {
   final bool enabled;
   final FormFieldValidator<String> validator;
   final bool password;
+  final bool readOnly;
   final bool last;
   final TextInputType? keyboardType;
   final Iterable<String>? autofillHints;
@@ -106,6 +108,7 @@ class AuthFieldState extends State<AuthField> {
             key: ValueKey(widget.fieldKey),
             controller: widget.controller,
             enabled: widget.enabled,
+            readOnly: widget.readOnly,
             maxLines: widget.maxLines,
             maxLength: widget.maxLength,
             maxLengthEnforcement: MaxLengthEnforcement.none,
