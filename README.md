@@ -341,7 +341,7 @@ Test ręczny na Samsungu: zaloguj się na konto bez podróży i sprawdź pusty s
 
 ## Profil i ustawienia (#7)
 
-Profil jest dostępny z ikony użytkownika w nagłówku. Pokazuje awatar, nazwę i e-mail oraz pozwala zmienić nazwę, zdjęcie, hasło i widoczność profilu. Korzysta ze wspólnych pól, motywu i nagłówka. Układ karty, edycji i potwierdzenia wylogowania odpowiada makietom studenckim (393 × 852). Liczniki pokazują „—”, ponieważ endpoint profilu nie zwraca statystyk; nie są to zera ani dane przykładowe. Formularz kontaktowy pozostaje poza zakresem #7.
+Profil jest dostępny z ikony użytkownika w nagłówku. Pokazuje awatar, nazwę i e-mail oraz pozwala zmienić nazwę, zdjęcie, hasło i widoczność profilu. Korzysta ze wspólnych pól, motywu i nagłówka. Układ karty, edycji i potwierdzenia wylogowania odpowiada makietom studenckim (393 × 852). Liczniki pokazują „—”, ponieważ endpoint profilu nie zwraca statystyk; nie są to zera ani dane przykładowe. Formularz kontaktowy dodano w #18 (opis poniżej).
 
 **Wymagana wersja backendu:** kontrakt zweryfikowano 2026-12-17 na branchu `atrybel` (lokalny HEAD `6209ab2`, zgodny z odczytem endpointów na GitHub). Backendowy `main` nie ma jeszcze widoczności ani zmiany hasła i nie zwraca `isPublic`/`hasPassword`. Do pełnego działania #7 uruchom wersję z tym kontraktem. Mobilka nie odgaduje brakujących ustawień prywatności; niepełna odpowiedź API pokazuje błąd z możliwością ponowienia.
 
@@ -523,3 +523,46 @@ Testy `test/community/community_test.dart` używają atrap HTTP, bez emulatora.
 Ręcznie na dwóch kontach sprawdź wyszukiwanie i paginację, profil/trasę bez
 edycji, zmianę publiczny → prywatny (odświeżenie usuwa dane, sesja pozostaje),
 brak wyników, tryb offline, 429 i powrót do profilu.
+
+## Formularz kontaktowy — Issue #18
+
+„Masz pytanie? SKONTAKTUJ SIĘ Z NAMI” w profilu i jego ustawieniach otwiera
+formularz zgodny z makietą kontaktu. Anulowanie zachowuje niezapisane zmiany
+profilu. E-mail jest pobierany ponownie przez `GET profile/me` i wyświetlany
+tylko do odczytu. Błąd pobrania adresu blokuje wysyłkę; ponowienie zachowuje
+wpisaną wiadomość.
+
+Kontrakt zweryfikowano na backendowym `feat/10-social-profiles` (`f50ccbd`):
+
+```http
+POST /api/profile/contact
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"message":"Treść wiadomości do autorów aplikacji."}
+```
+
+Mobilka wymaga **10–3000 znaków po trim** (długość UTF-16 zgodna z limitem .NET).
+Backend wymaga niepustej treści do 3000 znaków i opcjonalnie przyjmuje `subject`
+do 150 znaków; formularz pomija temat. Adres i nazwa nadawcy są ustalane przez
+backend z konta użytkownika, nie są przesyłane w body.
+
+Potwierdzenie pojawia się wyłącznie po HTTP 200, także z pustym body. Formularz
+czyści wtedy treść i nie pozwala wysłać jej ponownie. Podczas żądania blokuje
+edycję, zamknięcie, Wstecz i wielokrotne wysłanie. Błędy zachowują treść;
+nie ma automatycznych powtórek POST. Po timeout lub błędzie poczty wynik
+dostarczenia może być nieznany — przed ręcznym ponowieniem sprawdź pocztę.
+Zmiana konta usuwa adres i szkic oraz odrzuca spóźnione odpowiedzi. Formularz
+nie zapisuje szkiców trwale ani nie loguje treści. 403/429 nie wylogowuje;
+401 korzysta z istniejącej obsługi sesji.
+
+Limit backendu: **3 żądania na 15 minut/użytkownika**, dodatkowo globalny
+limiter API. 400/403/429/5xx oraz błędy sieci są prezentowane w formularzu.
+Wysyłka wymaga skonfigurowanej poczty i adresu administratora na backendzie,
+zgodnie z jego README. Mobilka nie wymaga nowych sekretów ani bibliotek.
+
+Testy `test/profile/contact_dialog_test.dart` używają wyłącznie atrap HTTP.
+Ręcznie sprawdź na lokalnej/testowej konfiguracji poczty: poprawny e-mail,
+walidację 9/10/3000/3001 znaków, klawiaturę, anulowanie, pojedynczą wysyłkę,
+potwierdzenie oraz błędy i limit. Instalacja Samsunga pozostaje zgodna
+z poleceniami debug/`adb install -r` opisanymi wyżej.
